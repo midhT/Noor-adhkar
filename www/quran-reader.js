@@ -1,39 +1,86 @@
 /* Naseem Quran Reader, recitation follow-along, memorisation and Quranic Dua additions.
-   AlQuran Cloud API; opened Surah text is cached locally (and can be saved in full), while recitation is fetched on demand.
+   Quran.com public API; opened Surah text is cached locally (and can be saved in full), while recitation is fetched on demand.
    Layout: Quran index (Surah / Juz / Page / Bookmarks / Memory) -> reader -> memorisation review. */
 (() => {
   'use strict';
-  const API='https://api.alquran.cloud/v1';
-  const WORD_TIMING_BASE='https://cdn.jsdelivr.net/gh/its3li/quran-word-timings@v1.0.0/data/muhammad-al-luhaidan/quran-com';
-  const QARIS=[
-    {id:'muhammad-al-luhaidan',name:'Muhammad Al-Luhaidan',ini:'ML',edition:null,wordSync:true},
-    {id:'ar.alafasy',name:'Mishary Rashid Alafasy',ini:'MA',edition:'ar.alafasy',wordSync:false},
-    {id:'ar.sudais',name:'Abdurrahman Al-Sudais',ini:'AS',edition:'ar.sudais',wordSync:false},
-    {id:'ar.husary',name:'Mahmoud Khalil Al-Husary',ini:'MH',edition:'ar.husary',wordSync:false},
-    {id:'ar.minshawi',name:'Mohamed Siddiq Al-Minshawi',ini:'MM',edition:'ar.minshawi',wordSync:false},
-    {id:'ar.shuraim',name:'Saud Al-Shuraim',ini:'SS',edition:'ar.shuraim',wordSync:false},
-    {id:'ar.abdulbasit',name:'Abdul Basit Abdus-Samad',ini:'AB',edition:'ar.abdulbasit',wordSync:false},
-    {id:'ar.abdulbasitmujawwad',name:'Abdul Basit (Mujawwad)',ini:'AM',edition:'ar.abdulbasitmujawwad',wordSync:false},
-    {id:'ar.minshawimujawwad',name:'Al-Minshawi (Mujawwad)',ini:'MW',edition:'ar.minshawimujawwad',wordSync:false},
-    {id:'ar.hudhaify',name:'Ali Al-Hudhaify',ini:'AH',edition:'ar.hudhaify',wordSync:false},
-    {id:'ar.ajamy',name:'Ahmed Al-Ajamy',ini:'AJ',edition:'ar.ajamy',wordSync:false},
-    {id:'ar.muhammadayoub',name:'Muhammad Ayyoub',ini:'MY',edition:'ar.muhammadayoub',wordSync:false},
-    {id:'ar.muhammadjibreel',name:'Muhammad Jibreel',ini:'MJ',edition:'ar.muhammadjibreel',wordSync:false}
-  ];
-  try{const c=JSON.parse(localStorage.getItem('naseem-quran-reciters-v2')||'null');for(const e of (c&&c.list)||[]){if(e&&e.identifier&&e.language==='ar'&&!QARIS.some(q=>q.id===e.identifier)){const nm=String(e.englishName||e.identifier);QARIS.push({id:e.identifier,name:nm,ini:nm.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'Q',edition:e.identifier,wordSync:false});}}}catch(_){}
+  /* Everything in the Quran tab (text, translations, audio, reciters, word timings) comes from Quran.com's public v4 API
+     (Quran Foundation). The legacy-shaped helpers below only reshape its answers for the reader. */
+  const QCOM='https://api.quran.com/api/v4';
+  const QARI_DEFAULT={id:'7',name:'Mishari Rashid al-`Afasy',ini:'MA',wordSync:true};
+  const QARIS=[QARI_DEFAULT];
+  const QARI_LIST_KEY='naseem-quran-reciters-v3';
+  const initials=name=>String(name||'Q').replace(/[^A-Za-z؀-ۿ ]/g,' ').split(/\s+/).filter(w=>w&&!/^(al|el|ash|as|ar|bin|ibn|abu|abd)$/i.test(w)).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'Q';
+  const reciterFrom=r=>{const style=r.style&&(r.style.name||r.style)||r.recitation_style||'';const base=String(r.name||r.reciter_name||'').trim();const name=style&&typeof style==='string'&&!base.includes(style)?`${base} · ${style}`:base;return {id:String(r.id),name,ini:initials(base),wordSync:true};};
+  try{const c=JSON.parse(localStorage.getItem(QARI_LIST_KEY)||'null');for(const e of (c&&c.list)||[]){if(e&&e.id&&e.name&&!QARIS.some(q=>q.id===String(e.id)))QARIS.push({id:String(e.id),name:e.name,ini:e.ini||initials(e.name),wordSync:true});}}catch(_){}
   const QARI_KEY='naseem-quran-reciter-v1';
-  let selectedQari=(()=>{try{return localStorage.getItem(QARI_KEY)||'muhammad-al-luhaidan';}catch(_){return 'muhammad-al-luhaidan';}})();
-  if(!QARIS.some(q=>q.id===selectedQari))selectedQari='muhammad-al-luhaidan';
+  let selectedQari=(()=>{try{return localStorage.getItem(QARI_KEY)||QARI_DEFAULT.id;}catch(_){return QARI_DEFAULT.id;}})();
+  if(!QARIS.some(q=>q.id===selectedQari))selectedQari=QARI_DEFAULT.id;
   const qari=()=>QARIS.find(q=>q.id===selectedQari)||QARIS[0];
   // Compact, monochrome identity thumbnails: recognisable in the picker without inventing portraits.
   const qariAvatarHTML=(q,large=false)=>`<span class="qr-qari-thumb${large?' qr-qari-thumb-large':''}" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="17" r="8"/><path d="M8 42c1.8-9.5 7.2-14 16-14s14.2 4.5 16 14"/></svg><b>${q.ini}</b></span>`;
   const qariOptionHTML=q=>{const on=q.id===selectedQari;return `<button type="button" class="qr-qari-option${on?' selected':''}" role="option" aria-selected="${on}" data-qari-id="${q.id}">${qariAvatarHTML(q)}<span class="qr-qari-copy"><strong>${q.name}</strong>${q.wordSync?'<small class="qr-qari-capability">Word by word</small>':'<small class="qr-qari-mode">Verse by verse</small>'}</span><span class="qr-qari-selected">${on?'Selected':''}</span></button>`;};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const request=async path=>{
-    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);
-    try{const r=await fetch(`${API}${path}`,{headers:{Accept:'application/json'},signal:controller.signal});if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json();if(j.code&&j.code!==200)throw new Error('API response error');return j.data;}
+  const qcom=async path=>{
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
+    try{const r=await fetch(`${QCOM}${path}`,{headers:{Accept:'application/json'},signal:controller.signal});if(!r.ok)throw new Error(`Quran.com returned ${r.status}`);return await r.json();}
     finally{clearTimeout(timer);}
+  };
+  // Quran.com pages lists at 50 items at most; fetch every page of a verse list.
+  const qcomVerses=async path=>{
+    const sep=path.includes('?')?'&':'?',first=await qcom(`${path}${sep}per_page=50&page=1`),total=Number(first.pagination&&first.pagination.total_pages)||1;
+    if(total<=1)return first.verses||[];
+    const rest=await Promise.all(Array.from({length:total-1},(_,i)=>qcom(`${path}${sep}per_page=50&page=${i+2}`)));
+    return [first,...rest].flatMap(r=>r.verses||[]);
+  };
+  const chapterRow=c=>({number:Number(c.id),name:c.name_arabic||'',englishName:c.name_simple||`Surah ${c.id}`,englishNameTranslation:(c.translated_name&&c.translated_name.name)||'',numberOfAyahs:Number(c.verses_count)||0,revelationType:c.revelation_place==='madinah'?'Medinan':'Meccan'});
+  let chapterRows=null;
+  const CH_KEY='naseem-qcom-chapters-v1';
+  const chaptersList=async()=>{
+    if(chapterRows)return chapterRows;
+    try{const j=await qcom('/chapters?language=en');chapterRows=(j.chapters||[]).map(chapterRow);try{localStorage.setItem(CH_KEY,JSON.stringify(chapterRows));}catch(_){}return chapterRows;}
+    catch(error){try{const c=JSON.parse(localStorage.getItem(CH_KEY)||'null');if(Array.isArray(c)&&c.length===114){chapterRows=c;return c;}}catch(_){}throw error;}
+  };
+  const TR_ID_KEY='naseem-qcom-default-translation-v1';
+  const defaultTranslationId=async()=>{
+    try{const c=localStorage.getItem(TR_ID_KEY);if(c)return c;}catch(_){}
+    let id='131';
+    try{const j=await qcom('/resources/translations?language=en'),list=j.translations||[];const f=list.find(t=>/pickthall/i.test(`${t.name} ${t.author_name}`))||list.find(t=>/saheeh/i.test(`${t.name} ${t.author_name}`));if(f)id=String(f.id);}catch(_){}
+    try{localStorage.setItem(TR_ID_KEY,id);}catch(_){}
+    return id;
+  };
+  const stripNotes=html=>{const d=new DOMParser().parseFromString(`<body>${String(html||'')}</body>`,'text/html');d.querySelectorAll('sup,script,style').forEach(n=>n.remove());return (d.body.textContent||'').replace(/\s+/g,' ').trim();};
+  const BISM_UTHMANI='بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ',BISM_INDOPAK='بِسۡمِ اللّٰہِ الرَّحۡمٰنِ الرَّحِیۡمِ';
+  const ayahFrom=(v,field,chapterNo,withBismillah,trText)=>{
+    let text=trText!=null?trText:(v[field]||v.text_uthmani||v.text_indopak||'');
+    if(trText==null&&withBismillah&&Number(v.verse_number)===1&&chapterNo!==1&&chapterNo!==9)text=`${field==='text_indopak'?BISM_INDOPAK:BISM_UTHMANI} ${text}`;
+    return {number:Number(v.id)||0,numberInSurah:Number(v.verse_number),text,juz:Number(v.juz_number)||0,page:Number(v.page_number)||0,hizbQuarter:Number(v.rub_el_hizb_number)||0,sajda:Boolean(v.sajdah_number)};
+  };
+  /* request(path): the reader's data calls, answered by Quran.com and reshaped to what the renderer expects. */
+  const request=async path=>{
+    let m;
+    if(path==='/surah'){return chaptersList();}
+    if((m=path.match(/^\/surah\/(\d+)\/editions\/(.+)$/))){
+      const n=Number(m[1]),eds=m[2].split(','),wantTr=eds.some(e=>/pickthall|^en\./.test(e)),script=eds.some(e=>/indopak/.test(e))?'text_indopak':'text_uthmani';
+      const trId=wantTr?await defaultTranslationId():'';
+      const [rows,verses]=await Promise.all([chaptersList(),qcomVerses(`/verses/by_chapter/${n}?words=false&fields=text_uthmani,text_indopak${trId?`&translations=${trId}`:''}`)]);
+      const meta=rows[n-1]||{number:n};
+      const ar=verses.map(v=>ayahFrom(v,script,n,true));
+      const out=[Object.assign({},meta,{edition:{identifier:script==='text_indopak'?'quran-indopak':'quran-uthmani'},ayahs:ar})];
+      if(wantTr)out.push(Object.assign({},meta,{edition:{identifier:'en.pickthall'},ayahs:verses.map(v=>ayahFrom(v,'',n,false,stripNotes(v.translations&&v.translations[0]&&v.translations[0].text)))}));
+      return out;
+    }
+    if((m=path.match(/^\/ayah\/(\d+:\d+)\/quran-uthmani$/))){const j=await qcom(`/verses/by_key/${m[1]}?words=false`);return {page:Number(j.verse&&j.verse.page_number)||1};}
+    if((m=path.match(/^\/page\/(\d+)\/(quran-uthmani|en\.pickthall)$/))){
+      const tr=m[2]!=='quran-uthmani',trId=tr?await defaultTranslationId():'';
+      const [rows,verses]=await Promise.all([chaptersList(),qcomVerses(`/verses/by_page/${m[1]}?words=false&fields=text_uthmani${trId?`&translations=${trId}`:''}`)]);
+      return {ayahs:verses.map(v=>{const n=Number(String(v.verse_key).split(':')[0]);return Object.assign(ayahFrom(v,'text_uthmani',n,false,tr?stripNotes(v.translations&&v.translations[0]&&v.translations[0].text):null),{surah:rows[n-1]||{number:n}});})};
+    }
+    if((m=path.match(/^\/juz\/(\d+)\/quran-uthmani$/))){
+      const [rows,j]=await Promise.all([chaptersList(),qcom(`/verses/by_juz/${m[1]}?words=false&fields=text_uthmani&per_page=1&page=1`)]);
+      return {ayahs:(j.verses||[]).map(v=>{const n=Number(String(v.verse_key).split(':')[0]);return Object.assign(ayahFrom(v,'text_uthmani',n,false),{surah:rows[n-1]||{number:n}});})};
+    }
+    throw new Error('Unknown Quran request');
   };
   const Mem=window.NaseemQuranMemory;
   const svg=(d,extra='')=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
@@ -72,6 +119,7 @@
       <div class="qr-panel qr-mushaf-panel" data-quran-panel="page" hidden>
         <label class="v404-label" for="quranMushaf">Mushaf edition</label>
         <select class="v404-input qr-mushaf-select" id="quranMushaf" aria-describedby="quranMushafNote">
+          <option value="qcf" data-label="Madani printed">Madani printed pages · 604</option>
           <option value="quran-uthmani" data-label="Madani">Madani · 604 pages</option>
           <option value="indopak" data-label="Indo-Pak">Indo-Pak · 604 pages</option>
           <option value="indopak15" data-label="Indo-Pak 15-line">Indo-Pak · 15 lines · 610 pages</option>
@@ -122,7 +170,7 @@
     <div class="qr-full-content"><div class="qr-full-stage">
       <div class="qr-full-hero"><div class="qr-full-art" aria-hidden="true"><span class="qr-art-mark" id="quranArtName">۞</span><span class="qr-art-caption" id="quranArtCaption">NASEEM · QURAN</span></div>
         <div class="qr-full-track"><span class="eyebrow">NOW RECITING</span><h2 id="quranFullTitle">Al-Quran</h2><p class="qr-full-reference" id="quranFullReference">Ready when you are</p>
-          <div class="qr-full-identity"><span id="quranFullAvatar"></span><span class="qr-full-identity-copy"><small>RECITER</small><strong id="quranFullReciter">Muhammad Al-Luhaidan</strong></span><b id="quranFullMode" class="qr-mode">Word by word</b></div>
+          <div class="qr-full-identity"><span id="quranFullAvatar"></span><span class="qr-full-identity-copy"><small>RECITER</small><strong id="quranFullReciter">Mishari Rashid Alafasy</strong></span><b id="quranFullMode" class="qr-mode">Word by word</b></div>
           <span id="quranFullStatus" class="qr-sr" aria-live="polite">Choose a surah to begin.</span></div></div>
       <div class="qr-lyrics-wrap" id="quranLyricsWrap"><div class="qr-lyrics-head"><strong id="quranLyricsTitle">Al-Quran</strong><small>Tap a verse to recite from it</small></div><div class="qr-lyrics" id="quranLyrics" role="list" aria-label="Verse by verse lyrics"></div></div>
     </div><div class="qr-full-transport">${waveSeekHTML("quranFullSeek")}<div class="qr-full-times"><span id="quranFullElapsed">0:00</span><span id="quranFullDuration">0:00</span></div>
@@ -149,8 +197,10 @@
     'quran-uthmani':{id:1,label:'Madani',pages:604,kind:'madani',script:'text_uthmani'},
     'indopak':{id:3,label:'Indo-Pak',pages:604,kind:'indopak',script:'text_indopak_nastaleeq'},
     indopak15:{id:6,label:'Indo-Pak 15-line',pages:610,kind:'indopak-lines',lines:15,script:'text_indopak_nastaleeq'},
-    indopak16:{id:7,label:'Indo-Pak 16-line',pages:548,kind:'indopak-page',lines:16,script:'text_indopak_nastaleeq'}
+    indopak16:{id:7,label:'Indo-Pak 16-line',pages:548,kind:'indopak-page',lines:16,script:'text_indopak_nastaleeq'},
+    qcf:{id:2,label:'Madani printed',pages:604,kind:'qcf',script:'text_uthmani'}
   };
+  const isMadani=()=>mushafEdition==='quran-uthmani'||mushafEdition==='qcf';
   let mushafEdition=(()=>{try{const v=localStorage.getItem('naseem-quran-mushaf')||'quran-uthmani';return MUSHAF_CATALOG[v]?v:'quran-uthmani';}catch(_){return 'quran-uthmani';}})(), mushafLabel=MUSHAF_CATALOG[mushafEdition].label;
   const qfProxy=String(window.NASEEM_QF_PROXY_URL||'').replace(/\/$/,'');
   const mushafInfo=()=>MUSHAF_CATALOG[mushafEdition]||MUSHAF_CATALOG['quran-uthmani'];
@@ -165,6 +215,7 @@
     const [route,qs='']=path.split('?'),q=new URLSearchParams(qs);
     if(route==='chapters')return `${QF_PUBLIC}/chapters?language=en`;
     const m=route.match(/^page\/(\d+)$/);
+    if(m&&q.get('mushaf')==='2')return `${QF_PUBLIC}/verses/by_page/${m[1]}?${new URLSearchParams({mushaf:'2',words:'true',word_fields:'code_v1,v1_page,page_number,line_number,position,char_type_name,verse_key',per_page:'50'})}`;
     if(m)return `${QF_PUBLIC}/verses/by_page/${m[1]}?${new URLSearchParams({mushaf:q.get('mushaf')||'',words:'true',word_fields:'text_indopak_nastaleeq,text_indopak,line_number,page_number,char_type_name',fields:'text_indopak_nastaleeq,text_indopak',translations:q.get('translation')||'131',per_page:'50'})}`;
     if(route==='lookup')return `${QF_PUBLIC}/pages/lookup?${new URLSearchParams({mushaf:q.get('mushaf')||'',from:q.get('from')||'',to:q.get('to')||q.get('from')||''})}`;
     throw new Error('Unknown Mushaf request');
@@ -321,15 +372,15 @@
   /* ---------- text loading ---------- */
   async function peekPayload(key){try{const p=await getOfflineSurah(key);if(p)return p;}catch(_){}return cache[key]||null;}
   async function getSurahData(n,ed){
-    // Surah view uses AlQuran Cloud's script editions; page layout and line positions
+    // Surah view uses Quran.com's text scripts (Uthmani, Indo-Pak); page layout and line positions
     // are handled separately by the Quran Foundation Mushaf page API.
-    const scriptEdition=mushafEdition==='quran-uthmani'?'quran-uthmani':'quran-indopak';
-    const key=mushafEdition==='quran-uthmani'?`${n}:${ed}`:`${n}:${ed}:${scriptEdition}`;
+    const scriptEdition=isMadani()?'quran-uthmani':'quran-indopak';
+    const key=isMadani()?`${n}:${ed}`:`${n}:${ed}:${scriptEdition}`;
     const editions=ed==='translation'?`${scriptEdition},en.pickthall`:scriptEdition;
     let payload=null,note='';
     try{payload=await getOfflineSurah(key);if(payload)note='Loaded from your saved Quran text.';}catch(_){}
     if(!payload){
-      try{payload=await request(`/surah/${n}/editions/${editions}`);saveCache(key,payload);try{await putOfflineSurah(key,payload);}catch(_){}note='Loaded from AlQuran Cloud and saved on this device.';}
+      try{payload=await request(`/surah/${n}/editions/${editions}`);saveCache(key,payload);try{await putOfflineSurah(key,payload);}catch(_){}note='Loaded from Quran.com and saved on this device.';}
       catch(error){
         payload=cache[key];if(payload)note='Offline · showing recently cached text for this surah.';
         if(!payload&&ed==='translation'&&scriptEdition==='quran-uthmani'){const arabicOnly=await peekPayload(`${n}:arabic`);if(arabicOnly){payload=arabicOnly;note='Offline · English meaning is not saved for this surah, showing Arabic.';}}
@@ -394,7 +445,7 @@
   }
   async function pageOfVerse(surah,ayah){
     const key=`${surah}:${ayah}`;
-    if(mushafEdition==='quran-uthmani'){const a=await request(`/ayah/${key}/quran-uthmani`);return Number(a.page??a.ayah?.page)||1;}
+    if(isMadani()){try{const a=await request(`/ayah/${key}/quran-uthmani`);return Number(a.page??a.ayah?.page)||1;}catch(error){const saved=await offlinePageOf(key);if(saved)return saved;throw error;}}
     const lookup=await qfRequest(`lookup?mushaf=${mushafInfo().id}&from=${encodeURIComponent(key)}&to=${encodeURIComponent(key)}`);
     return Number(Object.keys(lookup.pages||{})[0])||1;
   }
@@ -412,6 +463,7 @@
   }
   async function openPageAt(page,mode){
     if(mode&&mode!==readingMode){readingMode=mode;try{localStorage.setItem('naseem-quran-reading-mode',readingMode);}catch(_){}syncReadingMode();}
+    if(mushafEdition==='quran-uthmani'){mushafEdition='qcf';mushafLabel=MUSHAF_CATALOG.qcf.label;try{localStorage.setItem('naseem-quran-mushaf','qcf');}catch(_){}syncMushafControls();}
     currentPage=Math.max(1,Number(page)||1);showReader();return loadMushafPage(currentPage);
   }
   async function openReader(number,ayah=1,opts={}){
@@ -426,7 +478,7 @@
     const info=mushafInfo();
     if(busy)return false;
     page=Math.max(1,Math.min(info.pages,Number(page)||1));busy=true;stopRecitation();pageReading=true;currentPage=page;
-    const host=$('quranVerses');host.innerHTML=ayahSkeletonHTML(info.kind==='indopak-lines'?15:7);$('quranSurahHead').innerHTML='';
+    const host=$('quranVerses');host.innerHTML=ayahSkeletonHTML(info.kind==='indopak-lines'||info.kind==='qcf'?15:7);$('quranSurahHead').innerHTML='';
     status(`Loading ${info.label} page ${page}…`);
     try{
       if(info.kind==='madani'){
@@ -443,6 +495,12 @@
           while(host.firstChild)pageShell.appendChild(host.firstChild);host.appendChild(pageShell);
         }
         saveProgress(firstSurah,Number(first.numberInSurah)||1,Number(first.juz)||progress.juz||1);
+      }else if(info.kind==='qcf'){
+        const meta=await renderQcfPage(host,page);
+        current=meta.surah;surahMeta={number:current};
+        $('quranReaderTitle').textContent=`${meta.name} · Page ${page}`;
+        $('quranReaderSub').textContent=`Juz ${meta.juz||'—'} · ${meta.verses} verses · 604-page Madani Mushaf`;
+        saveProgress(meta.surah,meta.ayah,meta.juz||progress.juz||1);
       }else{
         const payload=await qfRequest(`page/${page}?mushaf=${info.id}`);
         const verses=payload?.verses||[];
@@ -559,6 +617,105 @@
       : `<section class="qr-mushaf-page qr-mushaf-flow" data-mushaf-page="${currentPage}" aria-label="${esc(info.label)} page ${currentPage}">${html}</section>`;
     host.innerHTML=pageMarkup;wordElements.clear();host.querySelectorAll('[data-word-key]').forEach(el=>wordElements.set(el.dataset.wordKey,el));
   }
+
+  /* ---------- Madani printed pages: the Mushaf as Quran.com shows it ----------
+     Each page has its own QCF V1 font (fonts/qcf/p{n}.woff2); a word is one glyph string (code_v1) and belongs to a printed line (line_number). */
+  const qcfFonts=new Map(), qcfPages=new Map();
+  function ensureQcfFont(p){
+    if(!qcfFonts.has(p))qcfFonts.set(p,(async()=>{try{const f=new FontFace(`p${p}-v1`,`url(fonts/qcf/p${p}.woff2)`,{display:'block'});await f.load();document.fonts.add(f);return true;}catch(_){return false;}})());
+    return qcfFonts.get(p);
+  }
+  function ensureSurahNameFont(){
+    if(!window.__naseemSurahNames)window.__naseemSurahNames=(async()=>{try{const f=new FontFace('surahnames','url(fonts/qcf/sura_names.woff2)');await f.load();document.fonts.add(f);return true;}catch(_){return false;}})();
+    return window.__naseemSurahNames;
+  }
+  async function qcfPageData(page,{networkOnly}={}){
+    if(qcfPages.has(page))return qcfPages.get(page);
+    let data=null;
+    try{data=await getOfflineSurah(`qcf:${page}`);}catch(_){}
+    if(!data||!(data.verses||[]).length){
+      data=await qfRequest(`page/${page}?mushaf=2`);
+      if((data.verses||[]).length)try{await putOfflineSurah(`qcf:${page}`,{verses:data.verses.map(v=>({verse_key:v.verse_key,verse_number:v.verse_number,juz_number:v.juz_number,words:(v.words||[]).map(w=>({code_v1:w.code_v1,v1_page:w.v1_page,page_number:w.page_number,line_number:w.line_number,position:w.position,char_type_name:w.char_type_name}))}))});}catch(_){}
+    }
+    qcfPages.set(page,data);if(qcfPages.size>12)qcfPages.delete(qcfPages.keys().next().value);
+    return data;
+  }
+  async function chapterNames(){
+    try{const c=await qfRequest('chapters');return new Map((c.chapters||[]).map(x=>[Number(x.id),x]));}catch(_){return new Map();}
+  }
+  function qcfLines(verses,page){
+    const lines=new Map();
+    for(const v of verses){
+      for(const w of (v.words||[])){
+        if(!w.code_v1)continue;
+        if(w.page_number!=null&&Number(w.page_number)!==page)continue;
+        const ln=Number(w.line_number);if(!ln)continue;
+        if(!lines.has(ln))lines.set(ln,[]);
+        lines.get(ln).push({...w,verse_key:v.verse_key});
+      }
+    }
+    return [...lines.entries()].sort((a,b)=>a[0]-b[0]);
+  }
+  function qcfFit(root){
+    const box=root.querySelector('.qr-qcf-lines');if(!box)return;
+    const page=Number(root.dataset.mushafPage)||1,narrow=page<=2;
+    const avail=Math.max(120,box.clientWidth*(narrow?0.8:1));
+    const lines=[...box.querySelectorAll('.qr-qcf-line')];
+    box.style.setProperty('--qcf-fs','40px');lines.forEach(l=>l.classList.add('measure'));
+    let widest=1;const natural=lines.map(l=>{const w=l.getBoundingClientRect().width;if(w>widest)widest=w;return w;});
+    lines.forEach(l=>l.classList.remove('measure'));
+    const fs=Math.max(12,Math.min(44,40*avail/widest));
+    box.style.setProperty('--qcf-fs',fs.toFixed(2)+'px');
+    box.style.setProperty('--qcf-w',(narrow?avail:box.clientWidth)+'px');
+    lines.forEach((l,i)=>l.classList.toggle('short',narrow||natural[i]<widest*0.86));
+  }
+  let qcfResizeBound=false;
+  function qcfBindResize(){
+    if(qcfResizeBound)return;qcfResizeBound=true;let t=0;
+    window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>{const r=document.querySelector('#quranVerses .qr-qcf-page');if(r)qcfFit(r);},120);});
+  }
+  async function renderQcfPage(host,page){
+    const [payload,names]=await Promise.all([qcfPageData(page),chapterNames(),ensureSurahNameFont()]);
+    const verses=payload.verses||[];
+    const lines=qcfLines(verses,page);
+    if(!lines.length)throw new Error('This page came back without its printed lines. Try again.');
+    const fontOk=await ensureQcfFont(page);
+    if(!fontOk)throw new Error('The page font could not be loaded.');
+    const first=lines[0][1][0],[s0,a0]=String(first.verse_key).split(':').map(Number);
+    const out=[];let lastChapter=null;
+    for(const [ln,words] of lines){
+      const [s,a]=String(words[0].verse_key).split(':').map(Number);
+      if(a===1&&Number(words[0].position)===1){
+        const meta=names.get(s)||{};
+        out.push(`<div class="qr-qcf-banner" data-chapter="${s}" dir="rtl"><span class="qr-qcf-sname" translate="no" aria-hidden="true">surah</span><span class="qr-qcf-sname" translate="no" aria-label="${esc(meta.name_simple||'Surah '+s)}">${String(s).padStart(3,'0')}</span></div>`);
+        if(meta.bismillah_pre)out.push('<div class="qr-qcf-bismillah" lang="ar" dir="rtl" translate="no">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>');
+      }
+      lastChapter=s;
+      const fam=`p${Number(words[0].v1_page)||page}-v1`;
+      out.push(`<div class="qr-qcf-line" data-line="${ln}" style="font-family:'${fam}'" dir="rtl">${words.map(w=>{
+        const [ws,wa]=String(w.verse_key).split(':').map(Number),pos=Number(w.position)||1;
+        const cls=w.char_type_name==='end'?'qr-qcf-w qr-verse-end qr-mushaf-end':'qr-qcf-w qr-mushaf-word';
+        return `<span class="${cls}" data-word-key="${ws}:${wa}:${pos}" data-verse-key="${ws}:${wa}" translate="no">${w.code_v1}</span>`;
+      }).join('')}</div>`);
+    }
+    const juz=Number((verses[0]||{}).juz_number)||0;
+    const nm=(names.get(s0)||{}).name_simple||`Surah ${s0}`;
+    host.innerHTML=`<section class="qr-mushaf-page qr-qcf-page" data-mushaf-page="${page}" aria-label="Madani Mushaf page ${page}"><div class="qr-qcf-top"><span>${juz?'Juz '+juz:''}</span><span>${esc((names.get(lastChapter)||{}).name_simple||nm)}</span></div><div class="qr-qcf-lines">${out.join('')}</div><div class="qr-qcf-foot"><span>${page}</span></div></section>`;
+    wordElements.clear();host.querySelectorAll('[data-word-key]').forEach(el=>wordElements.set(el.dataset.wordKey,el));
+    qcfFit(host.firstElementChild);qcfBindResize();
+    ensureQcfFont(page+1);
+    return {surah:s0,ayah:a0,juz,name:nm,verses:new Set(lines.flatMap(l=>l[1].map(w=>w.verse_key))).size};
+  }
+  async function offlinePageOf(key){
+    try{const m=await getOfflineSurahMap();for(const [k,v] of m){if(!k.startsWith('qcf:'))continue;if((v.verses||[]).some(x=>x.verse_key===key))return Number(k.slice(4));}}catch(_){}
+    return 0;
+  }
+  async function downloadMushafPages(onProgress){
+    let done=0;const pages=Array.from({length:604},(_,i)=>i+1);
+    await Promise.all(Array.from({length:4},async()=>{while(pages.length){const p=pages.shift();await qcfPageData(p);done++;if(onProgress)onProgress(done,604);}}));
+    return done;
+  }
+  async function mushafPagesStatus(){try{const m=await getOfflineSurahMap();let n=0;for(let i=1;i<=604;i++)if(m.has(`qcf:${i}`))n++;return n;}catch(_){return 0;}}
   async function prefetchMushafPage(page){
     const info=mushafInfo();if(page<1||page>info.pages||info.kind==='madani'||!qfProxy)return;
     const path=`page/${page}?mushaf=${info.id}`;
@@ -797,39 +954,35 @@
   }
   function finishQueue(){clearResume();sleepCancel();audioQueue=[];audioIndex=0;playToken++;mediaStop();recitation.pause();player.hidden=true;setPlayIcon(false);$('quranPlaybackStatus').textContent='Recitation finished.';$('quranFullStatus').textContent='Recitation finished.';closeFullPlayer();clearPlaying();}
   function stopRecitation(){if(!recitation)return;mediaStop(20000);playToken++;recitation.pause();recitation.removeAttribute('src');delete recitation.dataset.wordAudioUrl;recitation.load();audioQueue=[];audioIndex=0;lyricsSurah=0;if(player)player.hidden=true;try{setPlayIcon(false);}catch(_){}closeFullPlayer();clearPlaying();}
+  // Full-surah audio plus verse and word timings, straight from Quran.com for whichever reciter is chosen.
   async function loadWordTimingSurah(surah){
-    const key=`word-timing:${surah}`;let data=cache[key];
-    if(!data){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);try{const response=await fetch(`${WORD_TIMING_BASE}/${String(surah).padStart(3,'0')}.json`,{headers:{Accept:'application/json'},signal:controller.signal,cache:'force-cache'});if(!response.ok)throw new Error(`Timing data HTTP ${response.status}`);data=await response.json();if(Number(data.surah)!==Number(surah)||!data.audio_url||!Array.isArray(data.verse_timings))throw new Error('Invalid word timing data');saveCache(key,data);}finally{clearTimeout(timer);}}
+    const id=qari().id,key=`word-timing:${id}:${surah}`;let data=cache[key];
+    if(!data){
+      const j=await qcom(`/chapter_recitations/${encodeURIComponent(id)}/${surah}?segments=true`),f=j.audio_file||{};
+      let url=String(f.audio_url||'');if(url&&!/^https?:/i.test(url))url=url.startsWith('//')?`https:${url}`:`https://verses.quran.com/${url.replace(/^\//,'')}`;
+      const stamps=Array.isArray(f.timestamps)?f.timestamps:Array.isArray(f.verse_timings)?f.verse_timings:[];
+      data={surah:Number(surah),audio_url:url,verse_timings:stamps.filter(t=>t&&t.verse_key).map(t=>({verse_key:t.verse_key,timestamp_from:Number(t.timestamp_from)||0,timestamp_to:Number(t.timestamp_to)||0,segments:Array.isArray(t.segments)?t.segments:[]}))};
+      if(!data.audio_url||!data.verse_timings.length)throw new Error('This reciter has no verse timings for this surah.');
+      saveCache(key,data);
+    }
     return data;
   }
+  const verseWindow=v=>({start:Number(v.timestamp_from)||Math.min(...v.segments.map(x=>Number(x[1])||0)),end:Number(v.timestamp_to)||Math.max(...v.segments.map(x=>Number(x[2])||0))});
   async function startPlayback(from=1,opts={}){
-    const surah=current;status(qari().wordSync?'Loading word-synchronised recitation…':`Loading ${qari().name} recitation…`);
-    if(qari().wordSync){
-      let timing;try{timing=await loadWordTimingSurah(surah);}catch(_){status('Word-synchronised recitation is unavailable right now. Choose another reciter or try again.');return false;}
-      if(surah!==current)return false;
-      audioQueue=timing.verse_timings.filter(v=>v&&v.verse_key&&Array.isArray(v.segments)).map(v=>{const ayah=Number(String(v.verse_key).split(':')[1]);return {surah,numberInSurah:ayah,audio:timing.audio_url,timestamp_from:Number(v.timestamp_from)||Math.min(...v.segments.map(x=>Number(x[1])||0)),timestamp_to:Number(v.timestamp_to)||Math.max(...v.segments.map(x=>Number(x[2])||0)),segments:v.segments,verse_key:v.verse_key,wordSynced:true};}).filter(x=>x.numberInSurah>0&&x.timestamp_to>x.timestamp_from);
-    }else{
-      let data;try{data=await request(`/surah/${surah}/${encodeURIComponent(qari().edition)}`);}catch(_){status(`${qari().name} audio is unavailable. Try another reciter or check your connection.`);return false;}
-      if(surah!==current)return false;
-      audioQueue=(data.ayahs||[]).filter(a=>a.audio).map(a=>({surah,numberInSurah:Number(a.numberInSurah),audio:a.audio,timestamp_from:0,timestamp_to:0,segments:[],wordSynced:false}));
-    }
+    const surah=current;status(`Loading ${qari().name} recitation…`);
+    let timing;try{timing=await loadWordTimingSurah(surah);}catch(error){status(error&&/no verse timings/i.test(error.message)?error.message:`${qari().name} audio is unavailable. Try another reciter or check your connection.`);return false;}
+    if(surah!==current)return false;
+    audioQueue=timing.verse_timings.map(v=>{const ayah=Number(String(v.verse_key).split(':')[1]),w=v.segments.length?verseWindow(v):{start:Number(v.timestamp_from)||0,end:Number(v.timestamp_to)||0};return {surah,numberInSurah:ayah,audio:timing.audio_url,timestamp_from:w.start,timestamp_to:w.end,segments:v.segments,verse_key:v.verse_key,wordSynced:true};}).filter(x=>x.numberInSurah>0&&x.timestamp_to>x.timestamp_from);
     playMode='surah';audioIndex=Math.max(0,audioQueue.findIndex(x=>x.numberInSurah>=from));
-    if(!audioQueue.length){status('No word timing segments were found for this surah.');return false;}
+    if(!audioQueue.length){status('No verse timings were found for this surah.');return false;}
     showPlayer();await playQueueItem(true,opts);return true;
   }
   async function playSingleAyah(surah,ayah){
-    if(qari().wordSync){
-      let timing;try{timing=await loadWordTimingSurah(surah);}catch(_){notify('Word-synchronised recitation is unavailable right now.');return false;}
-      const verse=(timing.verse_timings||[]).find(v=>v.verse_key===`${surah}:${ayah}`);if(!verse)return false;
-      if(current!==surah||$('quranReader').hidden)await loadSurah(surah,ayah);
-      const start=Number(verse.timestamp_from)||Math.min(...verse.segments.map(x=>Number(x[1])||0)),end=Number(verse.timestamp_to)||Math.max(...verse.segments.map(x=>Number(x[2])||0));
-      audioQueue=[{surah,numberInSurah:ayah,audio:timing.audio_url,timestamp_from:start,timestamp_to:end,segments:verse.segments,verse_key:verse.verse_key,wordSynced:true}];
-    }else{
-      let data;try{data=await request(`/surah/${surah}/${encodeURIComponent(qari().edition)}`);}catch(_){notify(`${qari().name} audio is unavailable.`);return false;}
-      const verse=(data.ayahs||[]).find(a=>Number(a.numberInSurah)===Number(ayah)&&a.audio);if(!verse)return false;
-      if(current!==surah||$('quranReader').hidden)await loadSurah(surah,ayah);
-      audioQueue=[{surah,numberInSurah:ayah,audio:verse.audio,timestamp_from:0,timestamp_to:0,segments:[],wordSynced:false}];
-    }
+    let timing;try{timing=await loadWordTimingSurah(surah);}catch(_){notify(`${qari().name} audio is unavailable.`);return false;}
+    const verse=(timing.verse_timings||[]).find(v=>v.verse_key===`${surah}:${ayah}`);if(!verse)return false;
+    if(current!==surah||$('quranReader').hidden)await loadSurah(surah,ayah);
+    const w=verse.segments.length?verseWindow(verse):{start:Number(verse.timestamp_from)||0,end:Number(verse.timestamp_to)||0};
+    audioQueue=[{surah,numberInSurah:ayah,audio:timing.audio_url,timestamp_from:w.start,timestamp_to:w.end,segments:verse.segments,verse_key:verse.verse_key,wordSynced:true}];
     audioIndex=0;playMode='single';showPlayer();await playQueueItem(true);return true;
   }
   async function continueToNextSurah(){const next=current+1;if(next>114||playMode!=='surah'){finishQueue();return;}const ok=await loadSurah(next,1);if(ok)await startPlayback(1);else finishQueue();}
@@ -1023,11 +1176,11 @@
     if(pageReading){
       try{
         const key=`${current}:${progress.ayah||1}`;let page=1;
-        if(mushafEdition==='quran-uthmani'){const a=await request(`/ayah/${key}/quran-uthmani`);page=Number(a.page??a.ayah?.page)||1;}
+        if(isMadani()){const a=await request(`/ayah/${key}/quran-uthmani`);page=Number(a.page??a.ayah?.page)||1;}
         else{const lookup=await qfRequest(`lookup?mushaf=${mushafInfo().id}&from=${encodeURIComponent(key)}&to=${encodeURIComponent(key)}`);page=Number(Object.keys(lookup.pages||{})[0])||1;}
         await loadMushafPage(page);
       }catch(error){mushafEdition=old;mushafLabel=MUSHAF_CATALOG[old].label;e.target.value=old;syncMushafControls();notify(error.message||'Could not locate this verse in the selected Mushaf.');}
-    }else if(readerOpen()&&mushafEdition==='quran-uthmani')await loadSurah(current,progress.ayah||1);
+    }else if(readerOpen()&&isMadani())await loadSurah(current,progress.ayah||1);
     else{switchQuranView('page');}
   });
   function syncMushafControls(){
@@ -1038,12 +1191,13 @@
     const lineButton=document.querySelector('[data-reading-mode="line"]');
     if(lineButton){lineButton.disabled=mushafEdition!=='indopak15';lineButton.title=lineButton.disabled?'Select Indo-Pak 15-line to use the exact printed line layout':'Exact printed 15-line layout';}
     const notes={
-      'quran-uthmani':'Madani · 604 pages. Existing AlQuran Cloud page text and verse navigation.',
+      'quran-uthmani':'Madani · 604 pages. Page text and verse navigation from Quran.com.',
       indopak:'Indo-Pak · 604 pages. Quran Foundation page mapping and Nastaleeq script.',
       indopak15:'Indo-Pak 15-line · 610 pages. Exact printed line breaks and compatible Nastaleeq font.',
-      indopak16:'Indo-Pak 16-line · 548 pages. Full-page reader with the edition’s own page boundaries.'
+      indopak16:'Indo-Pak 16-line · 548 pages. Full-page reader with the edition’s own page boundaries.',
+      qcf:'Madani printed · 604 pages. The Quran as printed: 15 fixed lines per page, in the Mushaf’s own glyph fonts.'
     };
-    $('quranMushafNote').textContent=notes[mushafEdition]+(mushafEdition!=='quran-uthmani'&&!qfProxy?' Pages load from Quran.com when you open them.':'');
+    $('quranMushafNote').textContent=notes[mushafEdition]+(!isMadani()&&!qfProxy?' Pages load from Quran.com when you open them.':'');
   }
   function discoverMushafEditions(){
     const select=$('quranMushaf');if(!select)return;
@@ -1078,25 +1232,30 @@
   },{passive:true});
   $('quranVerses').addEventListener('pointercancel',()=>{pageSwipeStart=null;},{passive:true});
   document.querySelectorAll('[data-quran-view]').forEach(b=>b.addEventListener('click',()=>switchQuranView(b.dataset.quranView)));
-  $('quranDownloadOffline').addEventListener('click',async()=>{
-    const button=$('quranDownloadOffline'),label=$('quranOfflineStatus');if(button.disabled)return;button.disabled=true;
-    try{
-      const stored=await getOfflineSurahMap();let saved=0;
-      // Keep one IndexedDB writer active at a time. This avoids overlapping
-      // readwrite transactions on mobile Chromium while preserving resumable saves.
+  /* Save every surah (Madani and Indo-Pak scripts, with the default English meaning) for offline reading. Resumable, one writer at a time. */
+  async function downloadQuranText(onProgress){
+    const stored=await getOfflineSurahMap();let done=0;const total=114*2;
+    for(const script of ['quran-uthmani','quran-indopak']){
       for(let n=1;n<=114;n++){
-        label.textContent=`Saving Quran text offline · ${n}/114 surahs`;
-        const key=`${n}:translation`,arabicKey=`${n}:arabic`;
+        const key=script==='quran-uthmani'?`${n}:translation`:`${n}:translation:${script}`,arabicKey=script==='quran-uthmani'?`${n}:arabic`:`${n}:arabic:${script}`;
         let payload=stored.get(key);
-        if(!payload){payload=await request(`/surah/${n}/editions/quran-uthmani,en.pickthall`);}
-        const arabic=stored.get(arabicKey)||(Array.isArray(payload)?payload:[payload]).filter(x=>String(x.edition?.identifier||'').includes('uthmani'));
+        if(!payload)payload=await request(`/surah/${n}/editions/${script},en.pickthall`);
+        const arabic=stored.get(arabicKey)||(Array.isArray(payload)?payload:[payload]).filter(x=>String(x.edition?.identifier||'')===script);
         const writes=[];
         if(!stored.has(key))writes.push([key,payload]);
         if(!stored.has(arabicKey)&&arabic.length)writes.push([arabicKey,arabic]);
         await putOfflineSurahs(writes);
-        saved++;
+        done++;if(onProgress)onProgress(done,total);
       }
-      label.textContent=`Complete Quran text with English meanings saved on this device (${saved} surahs). Audio is not downloaded.`;
+    }
+    return done;
+  }
+  async function offlineTextStatus(){try{const m=await getOfflineSurahMap();let n=0;for(let i=1;i<=114;i++){if(m.has(`${i}:translation`))n++;}let k=0;for(let i=1;i<=114;i++){if(m.has(`${i}:translation:quran-indopak`))k++;}return {madani:n,indopak:k};}catch(_){return {madani:0,indopak:0};}}
+  $('quranDownloadOffline').addEventListener('click',async()=>{
+    const button=$('quranDownloadOffline'),label=$('quranOfflineStatus');if(button.disabled)return;button.disabled=true;
+    try{
+      await downloadQuranText((d,t)=>{label.textContent=`Saving Quran text offline · ${d}/${t}`;});
+      label.textContent='Complete Quran text (Madani and Indo-Pak) with English meanings saved on this device. Audio is not downloaded.';
     }catch(error){console.error('[Quran offline download]',error);label.textContent='Offline download paused: '+String(error?.message||error).slice(0,180);}
     finally{button.disabled=false;}
   });
@@ -1137,7 +1296,7 @@
       }catch(_){/* Keep built-in duas available if a source request fails. */}
       await new Promise(resolve=>setTimeout(resolve,350));
     }
-    if(additions.length){const list=window.NaseemV404.duas;const ids=new Set(list.map(x=>x.id));for(const d of additions)if(!ids.has(d.id))list.push(d);$('duaSearch')?.dispatchEvent(new Event('input'));window.NaseemQuranDuas=additions;if(statusEl)statusEl.textContent='Additional Quranic supplications loaded from AlQuran Cloud. English meanings: Pickthall. Online only; built-in duas remain available offline.';}
+    if(additions.length){const list=window.NaseemV404.duas;const ids=new Set(list.map(x=>x.id));for(const d of additions)if(!ids.has(d.id))list.push(d);$('duaSearch')?.dispatchEvent(new Event('input'));window.NaseemQuranDuas=additions;if(statusEl)statusEl.textContent='Additional Quranic supplications loaded from Quran.com. English meanings: Pickthall. Online only; built-in duas remain available offline.';}
     else if(statusEl)statusEl.textContent='Could not load additional Quranic supplications. Built-in duas remain available offline.';
   }
   document.addEventListener('noor:screen',e=>{
@@ -1148,25 +1307,21 @@
   // Also cover app builds whose screen switch event is emitted before this module attaches.
   const duaEntry=document.querySelector('[data-open-v404="duas"]');duaEntry?.addEventListener('click',()=>setTimeout(loadQuranDuas,0));
   setTimeout(()=>{try{restoreResume();}catch(_){}},1800);
-  /* More reciters: the live audio-edition list from AlQuran Cloud (same service that already serves Naseem's recitation), Arabic verse-by-verse only. Cached on device. */
-  const QARI_LIST_KEY='naseem-quran-reciters-v2';
+  /* Reciters: Quran.com's list of chapter reciters (each has full-surah audio with verse and word timings). Cached on this device. */
   function renderQariLists(){const html=QARIS.map(qariOptionHTML).join('');const a=$('quranQariMenu'),b=$('quranFullQariList');if(a)a.innerHTML=html;if(b)b.innerHTML=html;const t=$('quranQariToggle');if(t)t.textContent=qari().name+' ⌄';}
-  function mergeReciters(list){
-    let added=0;const have=new Set(QARIS.map(q=>q.id));
-    for(const e of list||[]){
-      if(!e||!e.identifier||have.has(e.identifier)||e.language!=='ar'||(e.type&&e.type!=='versebyverse'))continue;
-      const name=String(e.englishName||e.name||e.identifier).trim();if(!name)continue;
-      const ini=name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'Q';
-      QARIS.push({id:e.identifier,name,ini,edition:e.identifier,wordSync:false});have.add(e.identifier);added++;
-    }
+  function mergeReciters(rows){
+    let added=0;
+    for(const r of rows||[]){const q=reciterFrom(r);if(!q.id||!q.name||QARIS.some(x=>x.id===q.id))continue;QARIS.push(q);added++;}
     if(added)renderQariLists();return added;
   }
-  async function loadMoreReciters(){
-    const cached=readJSON(QARI_LIST_KEY,null);
-    if(cached&&Array.isArray(cached.list)&&Date.now()-cached.at<7*864e5){mergeReciters(cached.list);return;}
-    try{const list=await request('/edition/format/audio');if(Array.isArray(list)){mergeReciters(list);writeJSON(QARI_LIST_KEY,{at:Date.now(),list:list.filter(e=>e.language==='ar').map(e=>({identifier:e.identifier,englishName:e.englishName,language:e.language,type:e.type}))});}}
-    catch(_){if(cached&&cached.list)mergeReciters(cached.list);}
+  async function loadReciters(){
+    let cached=null;try{cached=JSON.parse(localStorage.getItem(QARI_LIST_KEY)||'null');}catch(_){}
+    if(cached&&Array.isArray(cached.list)&&Date.now()-cached.at<7*864e5)return;
+    try{
+      const j=await qcom('/resources/chapter_reciters?language=en'),rows=j.reciters||[];
+      if(rows.length){mergeReciters(rows);const list=QARIS.map(q=>({id:q.id,name:q.name,ini:q.ini}));try{localStorage.setItem(QARI_LIST_KEY,JSON.stringify({at:Date.now(),list}));}catch(_){}}
+    }catch(_){/* keep the reciters already known */}
   }
-  setTimeout(()=>{loadMoreReciters();},2500);
-  window.NaseemQuran={pageOfVerse,openPageAt,reciters:()=>QARIS.map(q=>({id:q.id,name:q.name})),layout:()=>({edition,pageReading,readingMode,mushaf:mushafEdition,current,currentPage,ayah:progress.ayah||1,reading:readerOpen()}),setMushaf:chooseMushaf,restoreResume,loadSurah,loadSurahList,loadQuranDuas,openReader,startPlayback,scrollToAyah,source:'Muhammad Al-Luhaidan · CC0 word timings',state:()=>({current,audioIndex,queue:audioQueue.length,playMode,memory:Object.keys(memory).length})};
+  setTimeout(()=>{loadReciters();},1200);
+  window.NaseemQuran={downloadText:downloadQuranText,downloadMushaf:downloadMushafPages,mushafStatus:mushafPagesStatus,textStatus:offlineTextStatus,surahAyahs:n=>Number((surahs[n-1]||{}).numberOfAyahs)||0,pageOfVerse,openPageAt,reciters:()=>QARIS.map(q=>({id:q.id,name:q.name})),layout:()=>({edition,pageReading,readingMode,mushaf:mushafEdition,current,currentPage,ayah:progress.ayah||1,reading:readerOpen()}),setMushaf:chooseMushaf,restoreResume,loadSurah,loadSurahList,loadQuranDuas,openReader,startPlayback,scrollToAyah,source:'Quran.com · verse and word timings',state:()=>({current,audioIndex,queue:audioQueue.length,playMode,memory:Object.keys(memory).length})};
 })();

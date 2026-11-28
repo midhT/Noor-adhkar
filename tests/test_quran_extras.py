@@ -15,7 +15,7 @@ def qc(route):
     m = re.search(r'/verses/by_key/(\d+:\d+)', u)
     if m: return j({'verse': {'text_uthmani': 'ARABIC ' + m.group(1), 'translations': [{'resource_name': 'Clear Quran', 'text': 'Meaning of ' + m.group(1) + '<sup foot_note=1>1</sup>'}]}})
     if '/search' in u: return j({'search': {'results': [{'verse_key': '2:255', 'text': 'x', 'highlighted': 'the <em>throne</em>', 'translations': [{'text': 'His Throne extends'}]}]}})
-    route.fulfill(status=404, body='{}')
+    route.fallback()
 srv = Server(8841)
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--no-sandbox'])

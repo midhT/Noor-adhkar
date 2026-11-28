@@ -42,7 +42,7 @@ with sync_playwright() as p:
     ok('playback pushes metadata to the media session', pg.evaluate("window.__mu.length") >= 1)
     last = pg.evaluate(LAST)
     ok('notification title is the surah', last['title'].startswith('2. ') and 'Test Surah 2' in last['title'], str(last))
-    ok('notification subtitle has ayah and reciter', 'Ayah 3' in last['artist'] and 'Luhaidan' in last['artist'], str(last))
+    ok('notification subtitle has ayah and reciter', 'Ayah 3' in last['artist'] and 'Afasy' in last['artist'], str(last))
     ok('state is playing with a duration', last['playing'] is True and last['durationMs'] > 0, str(last))
     ok('player registered for notification / lock-screen buttons', pg.evaluate("typeof window.__cb") == 'function')
 

@@ -13,15 +13,28 @@
   };
   const KEY_TAFSIR = 'naseem-qx-tafsir-v1', KEY_TR = 'naseem-qx-translation-v1', KEY_TAB = 'naseem-qx-tab-v1';
   const memo = new Map();
+  /* Offline copy of what Quran.com sent, kept in IndexedDB. Verses and tafsir never change, so they are read from here first. */
+  const ODB = 'naseem-qs-offline-v1';
+  let odbp;
+  const odb = () => odbp || (odbp = new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('no storage')); const r = indexedDB.open(ODB, 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('api')) r.result.createObjectStore('api'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const oget = k => odb().then(d => new Promise(res => { const q = d.transaction('api').objectStore('api').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); })).catch(() => undefined);
+  const oput = (k, v) => odb().then(d => new Promise(res => { const t = d.transaction('api', 'readwrite'); t.objectStore('api').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); })).catch(() => false);
+  const ocount = prefix => odb().then(d => new Promise(res => { const q = d.transaction('api').objectStore('api').count(IDBKeyRange.bound(prefix, prefix + '￿')); q.onsuccess = () => res(q.result); q.onerror = () => res(0); })).catch(() => 0);
+  const IMMUTABLE = /^\/(verses|tafsirs)\//, KEEP = /^\/(verses|tafsirs|resources)\//;
   async function api(path) {
     if (memo.has(path)) return memo.get(path);
+    if (IMMUTABLE.test(path)) { const c = await oget(path); if (c) { memo.set(path, c); return c; } }
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
     let res;
     try { res = await fetch(API + path, { headers: { Accept: 'application/json' }, signal: ctl.signal }); }
-    catch (_) { throw new Error('Could not reach Quran.com. Check your connection and try again.'); }
+    catch (_) {
+      const c = KEEP.test(path) ? await oget(path) : undefined; if (c) return c;
+      throw new Error('You are offline and this is not saved on the device yet. Connect once to read it, or save it from Quran settings, Offline.');
+    }
     finally { clearTimeout(timer); }
     if (!res.ok) throw new Error('Quran.com returned ' + res.status + '.');
     const data = await res.json();
+    if (KEEP.test(path)) oput(path, data);
     memo.set(path, data); if (memo.size > 80) memo.delete(memo.keys().next().value);
     return data;
   }

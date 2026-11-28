@@ -24,7 +24,7 @@ assert 'data-asr-choice' in js and 'Earlier Asr time' in js and 'Later Asr time'
 assert 'before_sleep' in (ROOT / 'www/adhkar-data.js').read_text()
 assert 'setHijriDate' in (ROOT / 'www/native.js').read_text()
 assert 'HijriWidgetProvider' in (ROOT / 'scripts/patch-android.mjs').read_text()
-assert 'noor-adhkar-cache-v4117' in (ROOT / 'www/sw.js').read_text()
+assert 'noor-adhkar-cache-v4119' in (ROOT / 'www/sw.js').read_text()
 assert 'salah-experience.js' in (ROOT / 'www/sw.js').read_text()
 assert 'naseem-version-code' in html and '40116' in html
 assert 'methodAuto' in (ROOT / 'www/salah.js').read_text()
@@ -34,10 +34,10 @@ assert 'accentPalette' in html and 'accentCustom' in html
 assert 'Credits &amp; Acknowledgements' in html
 assert 'Omar Hisham Al Arabi' in html
 assert 'Marmaduke Pickthall' in html
-assert 'AlQuran Cloud' in html and 'HadeethEnc.com' in html
+assert 'Quran.com' in html and 'AlQuran Cloud' not in html and 'HadeethEnc.com' in html
 quran = (ROOT / 'www/quran-reader.js').read_text()
 hadith = (ROOT / 'www/hadith-library.js').read_text()
-for credit in ['Omar Hisham Al Arabi', 'Marmaduke Pickthall', 'GlobalQuran.com']:
+for credit in ['Omar Hisham Al Arabi', 'Marmaduke Pickthall', 'GlobalQuran.com', 'AlQuran Cloud', 'Tanzil']:
     assert credit not in quran and credit not in hadith, f'{credit} must appear only in About credits'
 assert 'data-accent="emerald"' in html and 'data-accent="silver"' in html
 assert 'data-accent="purple"' in html and 'data-accent="gold"' in html

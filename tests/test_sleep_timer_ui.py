@@ -31,7 +31,7 @@ with sync_playwright() as p:
         pg.goto(srv.url()); pg.wait_for_timeout(2400)
         pg.tap('.nav-item[data-screen="quranReaderScreen"]'); pg.wait_for_timeout(900)
         pg.tap('[data-open-surah="2"]'); pg.wait_for_timeout(1400)
-        # default reciter (Al-Luhaidan): one audio file per surah with word timings, the app's word-sync path
+        # default reciter (Quran.com): one audio file per surah with word timings, the app's word-sync path
         return ctx, pg, errs
 
     def open_sheet(pg):
@@ -103,27 +103,6 @@ with sync_playwright() as p:
     ctx.close()
 
 
-    # ---- other reciters: one file per ayah (the 'ended' path) ----
-    ctx = b.new_context(viewport={'width': 360, 'height': 780}, is_mobile=True, has_touch=True, device_scale_factor=1)
-    seed_returning_user(ctx)
-    pg = ctx.new_page(); errs = []
-    pg.on('pageerror', lambda e: errs.append(str(e)))
-    quran_mock.install(pg, seconds=1.0)
-    short = quran_mock.tone_wav(1.0)
-    pg.route('https://cdn.islamic.network/mock/*/ayah/*.wav', lambda r: r.fulfill(status=200, content_type='audio/wav', headers={'Access-Control-Allow-Origin': '*', 'Content-Length': str(len(short))}, body=short))
-    pg.goto(srv.url()); pg.wait_for_timeout(2400)
-    pg.tap('.nav-item[data-screen="quranReaderScreen"]'); pg.wait_for_timeout(900)
-    pg.tap('[data-open-surah="2"]'); pg.wait_for_timeout(1400)
-    sheet_do(pg, 'rc', '[data-qs-qari="ar.alafasy"]')
-    pg.tap('[data-play-ayah="2"]'); pg.wait_for_timeout(300)
-    pg.evaluate("window.__a=document.getElementById('quranAudio')")
-    ok('per-ayah reciter plays a separate file for each ayah', 'ayah/2.wav' in pg.evaluate("window.__a.src"))
-    pg.tap('#quranExpandPlayer'); pg.wait_for_timeout(500)
-    pg.evaluate(HOLD); open_sheet(pg); choose(pg, 'ayah'); pg.evaluate(RESUME)
-    pg.wait_for_timeout(2300)
-    ok('per-ayah reciter: timer stops after the ayah and does not load the next file', pg.evaluate(AUDIO_PAUSED) and 'ayah/3.wav' not in pg.evaluate("window.__a.src"), pg.evaluate("window.__a.src"))
-    ok('no page errors (per-ayah)', errs == [], str(errs))
-    ctx.close()
     b.close()
 srv.stop()
 print('Sleep timer UI:', 'ALL PASS' if not fails else f'FAILED {fails}')

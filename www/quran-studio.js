@@ -26,14 +26,25 @@
 
   /* ---------- Quran.com requests ---------- */
   const memo = new Map();
+  /* Offline copy of what Quran.com sent, kept in IndexedDB. Verses and tafsir never change, so they are read from here first. */
+  const ODB = 'naseem-qs-offline-v1';
+  let odbp;
+  const odb = () => odbp || (odbp = new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('no storage')); const r = indexedDB.open(ODB, 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('api')) r.result.createObjectStore('api'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const oget = k => odb().then(d => new Promise(res => { const q = d.transaction('api').objectStore('api').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); })).catch(() => undefined);
+  const oput = (k, v) => odb().then(d => new Promise(res => { const t = d.transaction('api', 'readwrite'); t.objectStore('api').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); })).catch(() => false);
+  const ocount = prefix => odb().then(d => new Promise(res => { const q = d.transaction('api').objectStore('api').count(IDBKeyRange.bound(prefix, prefix + '￿')); q.onsuccess = () => res(q.result); q.onerror = () => res(0); })).catch(() => 0);
+  const IMMUTABLE = /^\/(verses|tafsirs)\//, KEEP = /^\/(verses|tafsirs|resources)\//;
   async function api(path) {
     if (memo.has(path)) return memo.get(path);
+    if (IMMUTABLE.test(path)) { const c = await oget(path); if (c) { memo.set(path, c); return c; } }
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
     try {
       const res = await fetch(API + path, { headers: { Accept: 'application/json' }, signal: ctl.signal });
       if (!res.ok) throw new Error('Quran.com returned ' + res.status);
-      const j = await res.json(); memo.set(path, j); if (memo.size > 60) memo.delete(memo.keys().next().value); return j;
-    } finally { clearTimeout(timer); }
+      const j = await res.json(); if (KEEP.test(path)) oput(path, j);
+      memo.set(path, j); if (memo.size > 60) memo.delete(memo.keys().next().value); return j;
+    } catch (e) { const c = KEEP.test(path) ? await oget(path) : undefined; if (c) return c; throw e; }
+    finally { clearTimeout(timer); }
   }
   let lists = null;
   async function loadLists() {
@@ -87,9 +98,16 @@
   const edNow = () => (Q().layout ? Q().layout().edition : 'translation');
   const setEdition = ed => { const b = document.querySelector('[data-quran-edition="' + ed + '"]'); if (b && edNow() !== ed) b.click(); };
   const sig = () => JSON.stringify([wantTaj(), wantTr() ? S.tr : 0]);
-  const wantTaj = () => S.script === 'tajweed' && Q().layout && Q().layout().mushaf === 'quran-uthmani' && Q().layout().readingMode !== 'line';
+  const wantTaj = () => S.script === 'tajweed' && Q().layout && /^(quran-uthmani|qcf)$/.test(Q().layout().mushaf) && !Q().layout().pageReading;
   const wantTr = () => edNow() === 'translation' && S.tr.length > 0;
-  const chapter = (s, ids, taj) => api('/verses/by_chapter/' + s + '?language=en&words=false&per_page=300' + (taj ? '&fields=text_uthmani_tajweed' : '') + (ids.length ? '&translations=' + ids.join(',') : ''));
+  // Quran.com lists at most 50 verses per request, so a long surah is fetched page by page.
+  async function chapter(s, ids, taj) {
+    const base = '/verses/by_chapter/' + s + '?language=en&words=false' + '&fields=text_uthmani_tajweed' + (ids.length ? '&translations=' + ids.join(',') : '');
+    const first = await api(base + '&per_page=50&page=1'), total = Number(first.pagination && first.pagination.total_pages) || 1;
+    if (total <= 1) return first;
+    const rest = await Promise.all(Array.from({ length: total - 1 }, (_, i) => api(base + '&per_page=50&page=' + (i + 2))));
+    return { verses: [first].concat(rest).reduce((a, r) => a.concat(r.verses || []), []) };
+  }
   function note(msg) {
     const el = $('quranReaderStatus'); if (!el) return; el.textContent = msg; clearTimeout(noteTimer); noteTimer = setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 6000);
   }
@@ -117,7 +135,7 @@
       } catch (_) { failed++; }
     }));
     if (my !== token) return;
-    if (failed === chapters.length) { note('Translations and Tajweed need an internet connection. Showing the Arabic text.'); todo.forEach(a => { a.dataset.qs = s; }); return; }
+    if (failed === chapters.length) { note('Translations and Tajweed are not saved on this device yet. Showing the Arabic text. Connect once, or save them in Reading settings, Offline.'); todo.forEach(a => { a.dataset.qs = s; }); return; }
     for (const a of todo) {
       const key = a.dataset.surah + ':' + a.dataset.ayah, v = got.get(key); a.dataset.qs = s;
       restore(a); a.dataset.qs = s;
@@ -174,10 +192,10 @@
   async function setScript(next) {
     const L = Q().layout ? Q().layout() : {};
     if (next === 'indopak') { S.script = 'madani'; save(); if (Q().setMushaf) await Q().setMushaf('indopak', 'page'); }
-    else { S.script = next; save(); if (L.mushaf !== 'quran-uthmani' && Q().setMushaf) await Q().setMushaf('quran-uthmani', 'page'); else refresh(); }
+    else { S.script = next; save(); if (!/^(quran-uthmani|qcf)$/.test(L.mushaf || '') && Q().setMushaf) await Q().setMushaf(L.pageReading ? 'qcf' : 'quran-uthmani', 'page'); else refresh(); }
     syncBars(); refresh();
   }
-  const scriptNow = () => { const L = Q().layout ? Q().layout() : {}; return L.mushaf && L.mushaf !== 'quran-uthmani' ? 'indopak' : S.script; };
+  const scriptNow = () => { const L = Q().layout ? Q().layout() : {}; return L.mushaf && !/^(quran-uthmani|qcf)$/.test(L.mushaf) ? 'indopak' : (L.pageReading && S.script === 'tajweed' ? 'madani' : S.script); };
 
   /* ---------- quick bars (home + reader) ---------- */
   const GEAR = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
@@ -197,7 +215,7 @@
 
   /* ---------- the sheet ---------- */
   let sheet, back, bodyEl, tab = 'read', closeT = 0;
-  const TABS = [['read', 'Reading'], ['tr', 'Translation'], ['tf', 'Tafsir'], ['rc', 'Reciter']];
+  const TABS = [['read', 'Reading'], ['tr', 'Translation'], ['tf', 'Tafsir'], ['rc', 'Reciter'], ['off', 'Offline']];
   function build() {
     if (sheet) return;
     back = document.createElement('div'); back.className = 'qs-back'; back.hidden = true;
@@ -243,9 +261,9 @@
     const L = Q().layout ? Q().layout() : {}, lay = L.reading ? layoutNow() : S.layout, scr = scriptNow();
     if (tab === 'read') {
       h += row('Layout', seg('layout', [['verse', 'Verse by verse'], ['mushaf', 'Mushaf page']], lay), lay === 'mushaf' ? 'Pages as printed' : 'One verse at a time, with meanings');
-      h += row('Arabic script', seg('script', [['madani', 'Madani'], ['indopak', 'Indo-Pak'], ['tajweed', 'Tajweed']], scr));
+      h += row('Arabic script', seg('script', lay === 'mushaf' ? [['madani', 'Madani'], ['indopak', 'Indo-Pak']] : [['madani', 'Madani'], ['indopak', 'Indo-Pak'], ['tajweed', 'Tajweed']], scr), lay === 'mushaf' ? 'Tajweed colours are in the verse-by-verse layout' : '');
       if (scr === 'tajweed') h += '<div class="qs-legend" aria-label="Tajweed colour key">' + TJ.map(t => '<span><i class="tj tj-' + t[0] + '">●</i>' + t[1] + '</span>').join('') + '</div><p class="qs-note">Verse highlight follows the recitation. Word-by-word highlight is off while Tajweed colours are on.</p>';
-      if (lay === 'mushaf') h += row('Page style', '<select class="qs-select" id="qsStyle" aria-label="Mushaf page style">' + [['quran-uthmani', 'Madani · 604 pages'], ['indopak', 'Indo-Pak · 604 pages'], ['indopak15', 'Indo-Pak · 15 lines'], ['indopak16', 'Indo-Pak · 16 lines']].map(o => '<option value="' + o[0] + '"' + (o[0] === L.mushaf ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>');
+      if (lay === 'mushaf') h += row('Page style', '<select class="qs-select" id="qsStyle" aria-label="Mushaf page style">' + [['qcf', 'Madani · printed pages'], ['indopak15', 'Indo-Pak · 15 lines'], ['indopak', 'Indo-Pak · 604 pages'], ['indopak16', 'Indo-Pak · 16 lines']].map(o => '<option value="' + o[0] + '"' + (o[0] === L.mushaf ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>');
       const fs = $('quranFontSize');
       h += row('Arabic size', '<input type="range" class="qs-range" id="qsArSize" min="22" max="42" step="1" value="' + (fs ? fs.value : 30) + '" aria-label="Arabic text size">');
       h += row('Translation size', '<input type="range" class="qs-range" id="qsTrSize" min="0.85" max="1.5" step="0.05" value="' + S.trSize + '" aria-label="Translation text size">');
@@ -272,14 +290,52 @@
         h += pickerHTML(lists.tf, 'qsTf', 'Choose another tafsir…');
         h += '<p class="qs-note">Tap the book icon on any verse to read its tafsir.</p>';
       }
+    } else if (tab === 'off') {
+      h += '<p class="qs-note">Save what you read so it opens without internet. Recitation audio always streams from Quran.com.</p>';
+      h += '<div class="qs-row qs-dl"><div class="qs-lab"><strong>Quran text</strong><small id="qsOffText">Madani and Indo-Pak scripts with the English meaning</small></div><button type="button" class="qs-btn qs-dlbtn" data-qs-dl="text"' + (dl.busy ? ' disabled' : '') + '>Save</button></div><p class="qs-note" data-qs-dlmsg="text">' + esc(dl.text || '') + '</p>';
+      h += '<div class="qs-row qs-dl"><div class="qs-lab"><strong>Translations and Tajweed</strong><small>' + (S.tr.length ? 'Your ' + S.tr.length + ' chosen translation' + (S.tr.length > 1 ? 's' : '') + ' plus Tajweed colours' : 'Tajweed colours (choose translations in the Translation tab to include them)') + '</small></div><button type="button" class="qs-btn qs-dlbtn" data-qs-dl="tr"' + (dl.busy ? ' disabled' : '') + '>Save</button></div><p class="qs-note" data-qs-dlmsg="tr">' + esc(dl.tr || '') + '</p>';
+      h += '<div class="qs-row qs-dl"><div class="qs-lab"><strong>Mushaf pages</strong><small>All 604 printed pages. The page fonts are already inside the app</small></div><button type="button" class="qs-btn qs-dlbtn" data-qs-dl="mp"' + (dl.busy ? ' disabled' : '') + '>Save</button></div><p class="qs-note" data-qs-dlmsg="mp">' + esc(dl.mp || '') + '</p>';
+      const cn = Q().layout ? Q().layout().current : 1;
+      h += '<div class="qs-row qs-dl"><div class="qs-lab"><strong>Tafsir of Surah ' + cn + '</strong><small>The default tafsir, every verse of the surah you are reading</small></div><button type="button" class="qs-btn qs-dlbtn" data-qs-dl="tf"' + (dl.busy ? ' disabled' : '') + '>Save</button></div><p class="qs-note" data-qs-dlmsg="tf">' + esc(dl.tf || '') + '</p>';
+      h += '<p class="qs-note" id="qsOffStat"></p>';
+      offStat();
     } else {
-      const have = Q().reciters ? Q().reciters() : [], sel = rd('naseem-quran-reciter-v1', 'muhammad-al-luhaidan');
+      const have = Q().reciters ? Q().reciters() : [], sel = rd('naseem-quran-reciter-v1', '7');
       h += '<div class="qs-list" role="listbox" aria-label="Reciters">' + have.map(q => '<button type="button" role="option" class="qs-opt' + (q.id === sel ? ' on' : '') + '" aria-selected="' + (q.id === sel) + '" data-qs-qari="' + esc(q.id) + '"><span>' + esc(q.name) + '</span>' + (q.id === sel ? '<b aria-hidden="true">✓</b>' : '') + '</button>').join('') + '</div><p class="qs-note">' + have.length + ' reciters. Audio: Islamic Network CDN via AlQuran Cloud.</p>';
     }
     bodyEl.innerHTML = h; bodyEl.scrollTop = keep;
   }
+  /* ---------- offline downloads ---------- */
+  let dl = {};
+  const setDl = (k, msg) => { dl[k] = msg; const el = document.querySelector('[data-qs-dlmsg="' + k + '"]'); if (el) el.textContent = msg; };
+  async function pool(items, limit, fn) { let i = 0; await Promise.all(Array.from({ length: limit }, async () => { while (i < items.length) await fn(items[i++]); })); }
+  async function offStat() {
+    const el = $('qsOffStat'); if (!el || !Q().textStatus) return;
+    const t = await Q().textStatus(), mp = await Q().mushafStatus(), pages = await ocount('/verses/by_chapter/'), tf = await ocount('/tafsirs/');
+    if ($('qsOffStat')) $('qsOffStat').textContent = 'On this device: Quran text Madani ' + t.madani + '/114, Indo-Pak ' + t.indopak + '/114 surahs · Mushaf pages ' + mp + '/604 · translation and Tajweed pages ' + pages + ' · tafsir verses ' + tf + '.';
+  }
+  async function runDl(kind) {
+    if (dl.busy) return; dl.busy = true; dl[kind] = 'Starting…'; paint();
+    try {
+      if (kind === 'text') { await Q().downloadText((d, t) => setDl('text', 'Saving… ' + d + '/' + t)); setDl('text', 'Saved. The whole Quran text opens offline.'); }
+      else if (kind === 'mp') { await Q().downloadMushaf((d, t) => setDl('mp', 'Saving… ' + d + '/' + t + ' pages')); setDl('mp', 'Saved. All 604 Mushaf pages open offline.'); }
+      else if (kind === 'tr') {
+        const ids = S.tr.slice(), ns = Array.from({ length: 114 }, (_, i) => i + 1); let d = 0;
+        await pool(ns, 3, async n => { await chapter(n, ids, true); setDl('tr', 'Saving… ' + (++d) + '/114 surahs'); });
+        setDl('tr', 'Saved. ' + (ids.length ? 'Your translations and ' : '') + 'Tajweed open offline.');
+      } else if (kind === 'tf') {
+        const id = rd(K_TAFSIR, ''); if (!id) { setDl('tf', 'Choose a default tafsir first, in the Tafsir tab.'); return; }
+        const n = Q().layout().current, cnt = Q().surahAyahs(n) || 0; if (!cnt) { setDl('tf', 'Open a surah first.'); return; }
+        const keys = Array.from({ length: cnt }, (_, i) => n + ':' + (i + 1)); let d = 0;
+        await pool(keys, 4, async k => { await api('/tafsirs/' + encodeURIComponent(id) + '/by_ayah/' + encodeURIComponent(k)); setDl('tf', 'Saving… ' + (++d) + '/' + cnt + ' verses'); });
+        setDl('tf', 'Saved. Tafsir of Surah ' + n + ' opens offline.');
+      }
+    } catch (e) { setDl(kind, 'Paused: ' + String((e && e.message) || e).slice(0, 140) + ' Tap Save to resume.'); }
+    finally { dl.busy = false; if (sheet && !sheet.hidden && tab === 'off') paint(); }
+  }
   function onBody(e) {
     const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.qsDl) { runDl(t.dataset.qsDl); return; }
     if (t.dataset.qsLayout) { setLayout(t.dataset.qsLayout).then(paint); return; }
     if (t.dataset.qsScript) { setScript(t.dataset.qsScript).then(paint); return; }
     if (t.dataset.qsMem) { const b = $(t.dataset.qsMem === 'hide' ? 'quranMemMode' : 'quranMemSurah'); if (b) b.click(); setTimeout(paint, 60); return; }
