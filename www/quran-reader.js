@@ -642,7 +642,7 @@
     try{data=await getOfflineSurah(`qcf:${page}`);}catch(_){}
     if(!data||!(data.verses||[]).length){
       data=await qfRequest(`page/${page}?mushaf=2`);
-      if((data.verses||[]).length)try{await putOfflineSurah(`qcf:${page}`,{verses:data.verses.map(v=>({verse_key:v.verse_key,verse_number:v.verse_number,juz_number:v.juz_number,words:(v.words||[]).map(w=>({code_v1:w.code_v1,v1_page:w.v1_page,page_number:w.page_number,line_number:w.line_number,position:w.position,char_type_name:w.char_type_name}))}))});}catch(_){}
+      if((data.verses||[]).length)try{await putOfflineSurah(`qcf:${page}`,qcfSlim(data));}catch(_){}
     }
     qcfPages.set(page,data);if(qcfPages.size>12)qcfPages.delete(qcfPages.keys().next().value);
     return data;
@@ -717,9 +717,24 @@
     try{const m=await getOfflineSurahMap();for(const [k,v] of m){if(!k.startsWith('qcf:'))continue;if((v.verses||[]).some(x=>x.verse_key===key))return Number(k.slice(4));}}catch(_){}
     return 0;
   }
+  const qcfSlim=data=>({verses:(data.verses||[]).map(v=>({verse_key:v.verse_key,verse_number:v.verse_number,juz_number:v.juz_number,words:(v.words||[]).map(w=>({code_v1:w.code_v1,v1_page:w.v1_page,page_number:w.page_number,line_number:w.line_number,position:w.position,char_type_name:w.char_type_name}))}))});
   async function downloadMushafPages(onProgress){
-    let done=0;const pages=Array.from({length:604},(_,i)=>i+1);
-    await Promise.all(Array.from({length:4},async()=>{while(pages.length){const p=pages.shift();await qcfPageData(p);done++;if(onProgress)onProgress(done,604);}}));
+    let have=new Set();
+    try{const m=await getOfflineSurahMap();have=new Set([...m.keys()].filter(k=>k.startsWith('qcf:')));}catch(_){}
+    const queue=Array.from({length:604},(_,i)=>i+1).filter(p=>!have.has(`qcf:${p}`));
+    let done=604-queue.length,buffer=[];
+    if(onProgress)onProgress(done,604);
+    const flush=async()=>{if(!buffer.length)return;const batch=buffer;buffer=[];await putOfflineSurahs(batch);};
+    await Promise.all(Array.from({length:6},async()=>{
+      while(queue.length){
+        const p=queue.shift(),data=await qfRequest(`page/${p}?mushaf=2`);
+        if(!(data.verses||[]).length)throw new Error(`Page ${p} came back empty.`);
+        buffer.push([`qcf:${p}`,qcfSlim(data)]);done++;
+        if(buffer.length>=25)await flush();
+        if(onProgress)onProgress(done,604);
+      }
+    }));
+    await flush();
     return done;
   }
   async function mushafPagesStatus(){try{const m=await getOfflineSurahMap();let n=0;for(let i=1;i<=604;i++)if(m.has(`qcf:${i}`))n++;return n;}catch(_){return 0;}}

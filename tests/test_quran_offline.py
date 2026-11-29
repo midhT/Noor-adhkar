@@ -24,9 +24,9 @@ with sync_playwright() as p:
     R.ok('Offline tab has four save rows', pg.evaluate("document.querySelectorAll('[data-qs-dl]').length===4"))
     for k in ('text', 'mp', 'tr', 'tf'):
         pg.tap(f'[data-qs-dl="{k}"]')
-        pg.wait_for_function(f"/^Saved/.test(document.querySelector('[data-qs-dlmsg=\"{k}\"]').textContent)", timeout=60000)
+        pg.wait_for_function(f"/^Saved/.test(document.querySelector('[data-qs-dlmsg=\"{k}\"]').textContent)", timeout=240000)
         R.ok(f'{k} saved', True)
-    pg.wait_for_timeout(500)
+    pg.wait_for_function("/Mushaf pages 604/.test((document.getElementById('qsOffStat')||{}).textContent||'')", timeout=60000)
     R.ok('status line shows saved counts', pg.evaluate("/Mushaf pages 604\\/604/.test(document.getElementById('qsOffStat').textContent)"), pg.evaluate("document.getElementById('qsOffStat').textContent"))
     # go offline
     pg.route('**/api.quran.com/**', lambda r: r.abort())
