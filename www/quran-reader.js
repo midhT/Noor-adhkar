@@ -114,8 +114,8 @@
       <div class="quran-hero"><span class="quran-hero-mark">${ICON.book}</span><div class="quran-hero-copy"><span class="eyebrow" id="quranResumeLabel">BEGIN READING</span><strong id="quranResumeName">Al-Fatihah</strong><small id="quranResumeMeta">Ayah No. 1</small></div><button class="quran-resume" id="quranResume" type="button">Read</button></div>
       <button type="button" class="qr-due" id="quranDueChip" hidden></button>
       <div class="quran-tabs" role="tablist" aria-label="Quran navigation"><button type="button" class="selected" data-quran-view="surah" aria-selected="true">Surah</button><button type="button" data-quran-view="juz" aria-selected="false">Juz</button><button type="button" data-quran-view="page" aria-selected="false">Page</button><button type="button" data-quran-view="bookmarks" aria-selected="false">Bookmarks</button><button type="button" data-quran-view="memory" aria-selected="false">Memory</button></div>
-      <div class="qr-panel" data-quran-panel="surah"><label class="qr-search">${ICON.search}<input id="quranSearch" type="search" placeholder="Search a surah by name or number" autocomplete="off" aria-label="Search surahs"></label><div id="quranSurahList" class="qr-list"><p class="v404-note">Loading surahs…</p></div></div>
-      <div class="qr-panel" data-quran-panel="juz" hidden><div class="qr-juz-grid" id="quranJuzList">${Array.from({length:30},(_,i)=>`<button type="button" class="qr-juz" data-open-juz="${i+1}"><small>JUZ</small><strong>${i+1}</strong></button>`).join('')}</div></div>
+      <div class="qr-panel" data-quran-panel="surah"><label class="qr-search">${ICON.search}<input id="quranSearch" type="search" placeholder="Search surah by name or number" autocomplete="off" aria-label="Search surahs"></label><div id="quranSurahList" class="qr-list"><p class="v404-note">Loading surahs…</p></div></div>
+      <div class="qr-panel" data-quran-panel="juz" hidden><div class="qr-juz-grid" id="quranJuzList">${Array.from({length:30},(_,i)=>`<button type="button" class="qr-juz" data-open-juz="${i+1}"><small>JUZ</small><strong>${i+1}</strong><em data-juz-start="${i+1}"></em></button>`).join('')}</div></div>
       <div class="qr-panel qr-mushaf-panel" data-quran-panel="page" hidden>
         <label class="v404-label" for="quranMushaf">Mushaf edition</label>
         <select class="v404-input qr-mushaf-select" id="quranMushaf" aria-describedby="quranMushafNote">
@@ -283,18 +283,25 @@
   const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
   function surahSkeletonHTML(count=6){return Array.from({length:count},()=>'<div class="qr-skeleton-row"><i></i><span><b></b><small></small></span><em></em></div>').join('');}
   function ayahSkeletonHTML(count=5){return Array.from({length:count},()=>'<div class="qr-ayah-skeleton"><i></i><b></b><small></small></div>').join('');}
+  const JUZ_START=[[1,1],[2,142],[2,253],[3,93],[4,24],[4,148],[5,82],[6,111],[7,88],[8,41],[9,93],[11,6],[12,53],[15,1],[17,1],[18,75],[21,1],[23,1],[25,21],[27,56],[29,1],[33,31],[36,28],[39,32],[41,47],[46,1],[51,31],[58,1],[67,1],[78,1]];
+  function paintJuzStarts(){
+    document.querySelectorAll('[data-juz-start]').forEach(el=>{const st=JUZ_START[Number(el.dataset.juzStart)-1],m=surahs.find(x=>Number(x.number)===st[0]);el.textContent=`${st[0]}:${st[1]} · ${m?m.englishName:'Surah '+st[0]}`;});
+  }
   async function renderSurahList(){
     const host=$('quranSurahList');if(!host)return;
+    paintJuzStarts();
     const token=++surahRenderToken;
     if(!surahs.length){host.innerHTML=surahSkeletonHTML(5);return;}
     const raw=($('quranSearch')?.value||'').trim(),q=raw.toLowerCase();
     const rows=surahs.filter(x=>!q||String(x.number)===q||String(x.englishName||'').toLowerCase().includes(q)||String(x.englishNameTranslation||'').toLowerCase().includes(q)||String(x.name||'').includes(raw));
     if(!rows.length){host.innerHTML='<p class="v404-note">No surah matches your search.</p>';return;}
+    const sname=await ensureSurahNameFont();
+    if(token!==surahRenderToken)return;
     host.innerHTML='';
     const batchSize=24;
     for(let i=0;i<rows.length;i+=batchSize){
       if(token!==surahRenderToken)return;
-      const html=rows.slice(i,i+batchSize).map(x=>{const n=Number(x.number);return `<div class="qr-row"><button type="button" class="qr-play" data-play-surah="${n}" aria-label="Play surah ${esc(x.englishName)}"><span class="qr-star">${ICON.star}</span><span class="qr-star-ic">${ICON.play}</span></button><button type="button" class="qr-row-main" data-open-surah="${n}"><strong>${n}. ${esc(x.englishName)}</strong><small>${esc(x.englishNameTranslation||'')} · ${Number(x.numberOfAyahs)} Ayahs</small></button><span class="qr-ar" lang="ar" dir="rtl" translate="no">${esc(x.name)}</span></div>`;}).join('');
+      const html=rows.slice(i,i+batchSize).map(x=>{const n=Number(x.number);return `<div class="qr-row qr-card"><button type="button" class="qr-play" data-play-surah="${n}" aria-label="Play surah ${esc(x.englishName)}"><span class="qr-star">${ICON.star}</span><span class="qr-star-ic">${ICON.play}</span></button><button type="button" class="qr-row-main" data-open-surah="${n}"><span class="qr-num" aria-hidden="true"><b>${n}</b></span><span class="qr-names"><strong>${esc(x.englishName)}</strong><small>${esc(x.englishNameTranslation||'')}</small></span></button><span class="qr-right"><span class="qr-ar${sname?' qr-sname':''}" lang="ar" dir="rtl" translate="no" aria-label="${esc(x.name)}">${sname?String(n).padStart(3,'0'):esc(x.name)}</span><small>${Number(x.numberOfAyahs)} Ayahs</small></span></div>`;}).join('');
       const chunk=document.createElement('div');chunk.innerHTML=html;host.append(...chunk.childNodes);
       if(i+batchSize<rows.length)await nextFrame();
     }
