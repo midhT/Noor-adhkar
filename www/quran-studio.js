@@ -182,7 +182,7 @@
     try {
       if (next === 'mushaf' && !L.pageReading) {
         const page = await Q().pageOfVerse(L.current, L.ayah);
-        await Q().openPageAt(page, L.mushaf === 'indopak15' ? 'line' : 'page');
+        await Q().openPageAt(page, 'page');
       } else if (next === 'verse' && L.pageReading) {
         await Q().openReader(L.current, L.ayah, { verses: true });
       }
@@ -199,7 +199,7 @@
 
   /* ---------- quick bars (home + reader) ---------- */
   const GEAR = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
-  const barHTML = () => '<div class="qs-seg" role="group" aria-label="Reading layout"><button type="button" data-qs-layout="verse">Verse by verse</button><button type="button" data-qs-layout="mushaf">Mushaf page</button></div><button type="button" class="qs-gear" data-qs-open aria-label="Reading settings">' + GEAR + '</button>';
+  const barHTML = () => '<div class="qs-seg" role="group" aria-label="Reading layout"><button type="button" data-qs-layout="verse">Verse by verse</button><button type="button" data-qs-layout="mushaf">Page view</button></div><button type="button" class="qs-gear" data-qs-open aria-label="Reading settings">' + GEAR + '</button>';
   function mountBars() {
     const home = $('quranHome'), reader = $('quranReader'); if (!home || !reader) return false;
     if (!home.querySelector('.qs-bar')) { const b = document.createElement('div'); b.className = 'qs-bar'; b.innerHTML = barHTML(); const anchor = home.querySelector('.quran-hero'); if (anchor) anchor.after(b); else home.prepend(b); }
@@ -260,10 +260,10 @@
     const keep = bodyEl.scrollTop; let h = '';
     const L = Q().layout ? Q().layout() : {}, lay = L.reading ? layoutNow() : S.layout, scr = scriptNow();
     if (tab === 'read') {
-      h += row('Layout', seg('layout', [['verse', 'Verse by verse'], ['mushaf', 'Mushaf page']], lay), lay === 'mushaf' ? 'Pages as printed' : 'One verse at a time, with meanings');
+      h += row('Layout', seg('layout', [['verse', 'Verse by verse'], ['mushaf', 'Page view']], lay), lay === 'mushaf' ? 'The Quran as printed, 604 pages' : 'One verse at a time, with meanings');
       h += row('Arabic script', seg('script', lay === 'mushaf' ? [['madani', 'Madani'], ['indopak', 'Indo-Pak']] : [['madani', 'Madani'], ['indopak', 'Indo-Pak'], ['tajweed', 'Tajweed']], scr), lay === 'mushaf' ? 'Tajweed colours are in the verse-by-verse layout' : '');
       if (scr === 'tajweed') h += '<div class="qs-legend" aria-label="Tajweed colour key">' + TJ.map(t => '<span><i class="tj tj-' + t[0] + '">●</i>' + t[1] + '</span>').join('') + '</div><p class="qs-note">Verse highlight follows the recitation. Word-by-word highlight is off while Tajweed colours are on.</p>';
-      if (lay === 'mushaf') h += row('Page style', '<select class="qs-select" id="qsStyle" aria-label="Mushaf page style">' + [['qcf', 'Madani · printed pages'], ['indopak15', 'Indo-Pak · 15 lines'], ['indopak', 'Indo-Pak · 604 pages'], ['indopak16', 'Indo-Pak · 16 lines']].map(o => '<option value="' + o[0] + '"' + (o[0] === L.mushaf ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>');
+      if (lay === 'mushaf') h += row('Page zoom', '<div class="qs-zoom"><button type="button" data-qs-zoom="out" aria-label="Zoom out">−</button><b data-qs-zoomlab>' + Math.round((Q().getZoom ? Q().getZoom() : 1) * 100) + '%</b><button type="button" data-qs-zoom="in" aria-label="Zoom in">+</button><button type="button" data-qs-zoom="reset">Fit</button></div>', 'Or pinch the page with two fingers');
       const fs = $('quranFontSize');
       h += row('Arabic size', '<input type="range" class="qs-range" id="qsArSize" min="22" max="42" step="1" value="' + (fs ? fs.value : 30) + '" aria-label="Arabic text size">');
       h += row('Translation size', '<input type="range" class="qs-range" id="qsTrSize" min="0.85" max="1.5" step="0.05" value="' + S.trSize + '" aria-label="Translation text size">');
@@ -335,6 +335,7 @@
   }
   function onBody(e) {
     const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.qsZoom) { const z = Q().getZoom(); Q().setZoom(t.dataset.qsZoom === 'in' ? z * 1.15 : t.dataset.qsZoom === 'out' ? z / 1.15 : 1); const lab = document.querySelector('[data-qs-zoomlab]'); if (lab) lab.textContent = Math.round(Q().getZoom() * 100) + '%'; return; }
     if (t.dataset.qsDl) { runDl(t.dataset.qsDl); return; }
     if (t.dataset.qsLayout) { setLayout(t.dataset.qsLayout).then(paint); return; }
     if (t.dataset.qsScript) { setScript(t.dataset.qsScript).then(paint); return; }
@@ -358,7 +359,7 @@
     const t = e.target;
     if (t.id === 'qsTrAdd' && t.value) { if (S.tr.length < MAXTR && !S.tr.includes(t.value)) S.tr.push(t.value); S.trOn = true; setEdition('translation'); save(); syncTr(); setTimeout(() => { refresh(); paint(); }, 60); }
     else if (t.id === 'qsTf' && t.value) { wr(K_TAFSIR, t.value); paint(); }
-    else if (t.id === 'qsStyle') { const v = t.value; if (Q().setMushaf) Q().setMushaf(v, v === 'indopak15' ? 'line' : 'page').then(() => { paint(); refresh(); }); }
+    else if (t.id === 'qsStyle') { /* removed: script switch picks the page text */ }
   }
   function onInput(e) {
     const t = e.target;

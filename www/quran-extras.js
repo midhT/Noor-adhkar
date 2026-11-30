@@ -250,7 +250,7 @@
     host.addEventListener('click', e => {
       const b = e.target.closest('[data-qx-verse]');
       if (b) { const art = b.closest('.quran-ayah'); if (art) openVerse(art.dataset.surah + ':' + art.dataset.ayah, b.dataset.qxVerse); return; }
-      const w = e.target.closest('.qr-mushaf-word[data-verse-key],.qr-verse-end[data-verse-key]');
+      const w = e.target.closest('.qr-mushaf-word[data-verse-key]:not(.qr-qcf-w),.qr-verse-end[data-verse-key]:not(.qr-qcf-w)');
       if (w) openVerse(w.dataset.verseKey);
     });
     if (surahPanel && !surahPanel.querySelector('.qx-search-btn')) {

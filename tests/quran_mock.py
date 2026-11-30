@@ -114,14 +114,17 @@ def qcf_page(p):
     import os
     g = json.load(open(os.path.join(os.path.dirname(__file__), 'qcf_fixture_glyphs.json')))
     glyphs = g.get(str(p)) or g['5']
-    lines = 8 if p <= 2 else 15; verses = []; i = 0; vnum = 0; cur = None
+    lines = 8 if p <= 2 else 15; verses = []; i = 0; cur = None; idx = 0
+    base = 3 * (p - 5) if p >= 5 else 0
+    total = sum(5 + (ln % 3) for ln in range(1, lines + 1)); per = max(2, total // 3)
+    vnum = base
     for ln in range(1, lines + 1):
         for k in range(5 + (ln % 3)):
             if cur is None:
-                vnum += 1; cur = {'id': vnum, 'verse_number': vnum, 'verse_key': f'3:{vnum}', 'juz_number': 3, 'page_number': p, 'words': []}; verses.append(cur); pos = 0
-            pos += 1; n = 1 + (i % 3); txt = ''.join(glyphs[(i + j) % len(glyphs)] for j in range(n)); i += n
-            last = (i % 11 < 3 and k == 4)
-            cur['words'].append({'position': pos, 'page_number': p, 'v1_page': p, 'line_number': ln, 'code_v1': txt, 'char_type_name': 'end' if last else 'word', 'verse_key': cur['verse_key']})
+                vnum += 1; cur = {'id': vnum, 'verse_number': vnum, 'verse_key': f'3:{vnum}', 'juz_number': 3, 'page_number': p, 'words': []}; verses.append(cur); pos = 0; cnt = 0
+            pos += 1; cnt += 1; n = 1 + (i % 3); txt = ''.join(glyphs[(i + j) % len(glyphs)] for j in range(n)); i += n; idx += 1
+            last = (cnt == per and len(verses) < 3) or (idx == total)
+            cur['words'].append({'position': pos, 'page_number': p, 'v1_page': p, 'line_number': ln, 'code_v1': txt, 'text_indopak': ('' if last else 'علم' * n), 'char_type_name': 'end' if last else 'word', 'verse_key': cur['verse_key']})
             if last: cur = None
     return {'verses': verses, 'pagination': {'total_pages': 1}}
 
@@ -150,7 +153,9 @@ def install(page, seconds=1.2):
         m = re.match(r'^/tafsirs/(\d+)/by_ayah/(\d+:\d+)$', path)
         if m: return ok({'tafsir': {'resource_id': int(m.group(1)), 'resource_name': 'Mock tafsir', 'text': '<p>[test] tafsir of ' + m.group(2) + '</p>'}})
         m = re.match(r'^/verses/by_key/(\d+:\d+)$', path)
-        if m: return ok({'verse': {'verse_key': m.group(1), 'page_number': 5}})
+        if m:
+            sk, ak = [int(x) for x in m.group(1).split(':')]
+            return ok({'verse': {'verse_key': m.group(1), 'page_number': 5 + (ak - 1) // 3 if sk == 3 else 5}})
         m = re.match(r'^/verses/by_juz/(\d+)$', path)
         if m: return ok({'verses': [{'id': 1, 'verse_number': 3, 'verse_key': '2:3', 'juz_number': int(m.group(1)), 'page_number': 2, 'text_uthmani': '[test] juz'}], 'pagination': {'total_pages': 1}})
         if path == '/pages/lookup':

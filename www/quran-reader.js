@@ -117,22 +117,15 @@
       <div class="qr-panel" data-quran-panel="surah"><label class="qr-search">${ICON.search}<input id="quranSearch" type="search" placeholder="Search surah by name or number" autocomplete="off" aria-label="Search surahs"></label><div id="quranSurahList" class="qr-list"><p class="v404-note">Loading surahs…</p></div></div>
       <div class="qr-panel" data-quran-panel="juz" hidden><div class="qr-juz-grid" id="quranJuzList">${Array.from({length:30},(_,i)=>`<button type="button" class="qr-juz" data-open-juz="${i+1}"><small>JUZ</small><strong>${i+1}</strong><em data-juz-start="${i+1}"></em></button>`).join('')}</div></div>
       <div class="qr-panel qr-mushaf-panel" data-quran-panel="page" hidden>
-        <label class="v404-label" for="quranMushaf">Mushaf edition</label>
+        <label class="v404-label" for="quranMushaf">Page view script</label>
         <select class="v404-input qr-mushaf-select" id="quranMushaf" aria-describedby="quranMushafNote">
-          <option value="qcf" data-label="Madani printed">Madani printed pages · 604</option>
-          <option value="quran-uthmani" data-label="Madani">Madani · 604 pages</option>
-          <option value="indopak" data-label="Indo-Pak">Indo-Pak · 604 pages</option>
-          <option value="indopak15" data-label="Indo-Pak 15-line">Indo-Pak · 15 lines · 610 pages</option>
-          <option value="indopak16" data-label="Indo-Pak 16-line">Indo-Pak · 16 lines · 548 pages</option>
+          <option value="qcf" data-label="Madani">Madani · printed pages</option>
+          <option value="indopak" data-label="Indo-Pak">Indo-Pak script · 604 pages</option>
         </select>
-        <label class="v404-label" for="quranPage">Page number</label>
+        <label class="v404-label" for="quranPage">Go to page</label>
         <div class="qr-page-row"><input class="v404-input" id="quranPage" type="number" min="1" max="604" value="1" inputmode="numeric"><button class="v404-primary" id="quranOpenPage" type="button">Open page</button></div>
-        <div class="qr-reading-modes" role="group" aria-label="Reading layout">
-          <button type="button" data-reading-mode="page" class="selected" aria-pressed="true">Page reader</button>
-          <button type="button" data-reading-mode="verse" aria-pressed="false">Verse reader</button>
-          <button type="button" data-reading-mode="line" aria-pressed="false">15-line view</button>
-        </div>
-        <p class="v404-note" id="quranMushafNote">Madani page reader. Choose an edition to load its own verified page map.</p>
+        <div class="qr-page-grid" id="quranPageGrid" role="list" aria-label="All 604 pages"></div>
+        <p class="v404-note" id="quranMushafNote">Page view shows the Quran exactly as printed, 604 pages. Pinch to zoom.</p>
       </div>
       <div class="qr-panel" data-quran-panel="bookmarks" hidden><div id="quranBookmarkList" class="quran-bookmark-list"><p class="v404-note">Your saved verses will appear here.</p></div></div>
       <div class="qr-panel" data-quran-panel="memory" hidden><div id="quranMemory"></div></div>
@@ -195,7 +188,7 @@
   let readingMode=(()=>{try{return ['verse','line','page'].includes(localStorage.getItem('naseem-quran-reading-mode'))?localStorage.getItem('naseem-quran-reading-mode'):'page';}catch(_){return 'page';}})(), currentPage=1, pageReading=false;
   const MUSHAF_CATALOG={
     'quran-uthmani':{id:1,label:'Madani',pages:604,kind:'madani',script:'text_uthmani'},
-    'indopak':{id:3,label:'Indo-Pak',pages:604,kind:'indopak',script:'text_indopak_nastaleeq'},
+    'indopak':{id:2,label:'Indo-Pak',pages:604,kind:'qcf',script:'indopak'},
     indopak15:{id:6,label:'Indo-Pak 15-line',pages:610,kind:'indopak-lines',lines:15,script:'text_indopak_nastaleeq'},
     indopak16:{id:7,label:'Indo-Pak 16-line',pages:548,kind:'indopak-page',lines:16,script:'text_indopak_nastaleeq'},
     qcf:{id:2,label:'Madani printed',pages:604,kind:'qcf',script:'text_uthmani'}
@@ -215,7 +208,7 @@
     const [route,qs='']=path.split('?'),q=new URLSearchParams(qs);
     if(route==='chapters')return `${QF_PUBLIC}/chapters?language=en`;
     const m=route.match(/^page\/(\d+)$/);
-    if(m&&q.get('mushaf')==='2')return `${QF_PUBLIC}/verses/by_page/${m[1]}?${new URLSearchParams({mushaf:'2',words:'true',word_fields:'code_v1,v1_page,page_number,line_number,position,char_type_name,verse_key',per_page:'50'})}`;
+    if(m&&q.get('mushaf')==='2')return `${QF_PUBLIC}/verses/by_page/${m[1]}?${new URLSearchParams({mushaf:'2',words:'true',word_fields:'code_v1,v1_page,page_number,line_number,position,char_type_name,verse_key,text_indopak',per_page:'50'})}`;
     if(m)return `${QF_PUBLIC}/verses/by_page/${m[1]}?${new URLSearchParams({mushaf:q.get('mushaf')||'',words:'true',word_fields:'text_indopak_nastaleeq,text_indopak,line_number,page_number,char_type_name',fields:'text_indopak_nastaleeq,text_indopak',translations:q.get('translation')||'131',per_page:'50'})}`;
     if(route==='lookup')return `${QF_PUBLIC}/pages/lookup?${new URLSearchParams({mushaf:q.get('mushaf')||'',from:q.get('from')||'',to:q.get('to')||q.get('from')||''})}`;
     throw new Error('Unknown Mushaf request');
@@ -382,6 +375,8 @@
     // Surah view uses Quran.com's text scripts (Uthmani, Indo-Pak); page layout and line positions
     // are handled separately by the Quran Foundation Mushaf page API.
     const scriptEdition=isMadani()?'quran-uthmani':'quran-indopak';
+    if(!isMadani())ensureIndoPakFont().catch(()=>{});
+    $('quranVerses').classList.toggle('qr-script-indopak',!isMadani());
     const key=isMadani()?`${n}:${ed}`:`${n}:${ed}:${scriptEdition}`;
     const editions=ed==='translation'?`${scriptEdition},en.pickthall`:scriptEdition;
     let payload=null,note='';
@@ -452,7 +447,7 @@
   }
   async function pageOfVerse(surah,ayah){
     const key=`${surah}:${ayah}`;
-    if(isMadani()){try{const a=await request(`/ayah/${key}/quran-uthmani`);return Number(a.page??a.ayah?.page)||1;}catch(error){const saved=await offlinePageOf(key);if(saved)return saved;throw error;}}
+    if(isMadani()||mushafEdition==='indopak'){try{const a=await request(`/ayah/${key}/quran-uthmani`);return Number(a.page??a.ayah?.page)||1;}catch(error){const saved=await offlinePageOf(key);if(saved)return saved;throw error;}}
     const lookup=await qfRequest(`lookup?mushaf=${mushafInfo().id}&from=${encodeURIComponent(key)}&to=${encodeURIComponent(key)}`);
     return Number(Object.keys(lookup.pages||{})[0])||1;
   }
@@ -481,10 +476,10 @@
     if(ok&&opts.play)await startPlayback(ayah);
     return ok;
   }
-  async function loadMushafPage(page){
+  async function loadMushafPage(page,opts={}){
     const info=mushafInfo();
     if(busy)return false;
-    page=Math.max(1,Math.min(info.pages,Number(page)||1));busy=true;stopRecitation();pageReading=true;currentPage=page;
+    page=Math.max(1,Math.min(info.pages,Number(page)||1));busy=true;if(!opts.keepAudio)stopRecitation();pageReading=true;currentPage=page;
     const host=$('quranVerses');host.innerHTML=ayahSkeletonHTML(info.kind==='indopak-lines'||info.kind==='qcf'?15:7);$('quranSurahHead').innerHTML='';
     status(`Loading ${info.label} page ${page}…`);
     try{
@@ -506,8 +501,8 @@
         const meta=await renderQcfPage(host,page);
         current=meta.surah;surahMeta={number:current};
         $('quranReaderTitle').textContent=`${meta.name} · Page ${page}`;
-        $('quranReaderSub').textContent=`Juz ${meta.juz||'—'} · ${meta.verses} verses · 604-page Madani Mushaf`;
-        saveProgress(meta.surah,meta.ayah,meta.juz||progress.juz||1);
+        $('quranReaderSub').textContent=`Juz ${meta.juz||'—'} · ${meta.verses} verses · ${mushafEdition==='indopak'?'Indo-Pak script':'Madani Mushaf'}`;
+        if(!opts.keepAudio)saveProgress(meta.surah,meta.ayah,meta.juz||progress.juz||1);
       }else{
         const payload=await qfRequest(`page/${page}?mushaf=${info.id}`);
         const verses=payload?.verses||[];
@@ -548,14 +543,10 @@
     return String(verse.text_indopak_nastaleeq||verse.text_indopak||verse.text||'');
   }
   async function ensureIndoPakFont(){
-    if(document.fonts?.check("28px 'NaseemIndoPak'"))return true;
-    if(!window.__naseemIndoPakFontPromise){
-      window.__naseemIndoPakFontPromise=(async()=>{
-        const face=new FontFace('NaseemIndoPak',"url('https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2')");
-        await face.load();document.fonts.add(face);return true;
-      })().catch(error=>{window.__naseemIndoPakFontPromise=null;throw error;});
-    }
-    return window.__naseemIndoPakFontPromise;
+    /* the font is bundled (fonts/indopak) and declared in quran-reader.css */
+    const loaded=await document.fonts.load("28px 'NaseemIndoPak'","\u0627");
+    if(!loaded.length&&!document.fonts.check("28px 'NaseemIndoPak'"))throw new Error('The Indo-Pak font could not be loaded.');
+    return true;
   }
   function qfWordHTML(word,info){
     const [s,a]=String(word.verse_key||'1:1').split(':').map(Number);
@@ -636,12 +627,14 @@
     if(!window.__naseemSurahNames)window.__naseemSurahNames=(async()=>{try{const f=new FontFace('surahnames','url(fonts/qcf/sura_names.woff2)');await f.load();document.fonts.add(f);return true;}catch(_){return false;}})();
     return window.__naseemSurahNames;
   }
-  async function qcfPageData(page,{networkOnly}={}){
-    if(qcfPages.has(page))return qcfPages.get(page);
+  const hasIndo=d=>(d.verses||[]).some(v=>(v.words||[]).some(w=>w.text_indopak));
+  async function qcfPageData(page,{indo}={}){
+    if(qcfPages.has(page)&&(!indo||hasIndo(qcfPages.get(page))))return qcfPages.get(page);
     let data=null;
     try{data=await getOfflineSurah(`qcf:${page}`);}catch(_){}
-    if(!data||!(data.verses||[]).length){
-      data=await qfRequest(`page/${page}?mushaf=2`);
+    if(!data||!(data.verses||[]).length||(indo&&!hasIndo(data))){
+      const saved=data;
+      try{data=await qfRequest(`page/${page}?mushaf=2`);}catch(error){if(saved&&(saved.verses||[]).length){data=saved;}else throw error;}
       if((data.verses||[]).length)try{await putOfflineSurah(`qcf:${page}`,qcfSlim(data));}catch(_){}
     }
     qcfPages.set(page,data);if(qcfPages.size>12)qcfPages.delete(qcfPages.keys().next().value);
@@ -663,31 +656,97 @@
     }
     return [...lines.entries()].sort((a,b)=>a[0]-b[0]);
   }
+  /* zoom: 1 = page fits the screen width; pinch or the settings buttons change it (Quran.com style) */
+  const ZOOM_KEY='naseem-qs-zoom-v1',ZMIN=0.6,ZMAX=3;
+  let qcfZoom=(()=>{try{const z=Number(localStorage.getItem(ZOOM_KEY));return z>=ZMIN&&z<=ZMAX?z:1;}catch(_){return 1;}})();
+  function qcfApplyZoom(root,keepCenter){
+    const scroll=root.querySelector('.qr-qcf-scroll'),box=root.querySelector('.qr-qcf-lines');if(!scroll||!box)return;
+    const oldW=box.clientWidth||1,frac=keepCenter?(scroll.scrollLeft+keepCenter)/oldW:0;
+    box.style.width=(qcfZoom*100)+'%';
+    root.classList.toggle('qr-zoomed',qcfZoom>1.001);
+    qcfFit(root);
+    if(keepCenter)scroll.scrollLeft=Math.max(0,frac*box.clientWidth-keepCenter);
+    const lab=document.querySelector('[data-qs-zoomlab]');if(lab)lab.textContent=Math.round(qcfZoom*100)+'%';
+  }
+  function setQcfZoom(z,keepCenter){
+    qcfZoom=Math.min(ZMAX,Math.max(ZMIN,Math.round(Number(z)*100)/100||1));
+    try{localStorage.setItem(ZOOM_KEY,String(qcfZoom));}catch(_){}
+    const r=document.querySelector('#quranVerses .qr-qcf-page');if(r)qcfApplyZoom(r,keepCenter||0);
+    return qcfZoom;
+  }
   function qcfFit(root){
     const box=root.querySelector('.qr-qcf-lines');if(!box)return;
-    const page=Number(root.dataset.mushafPage)||1,narrow=page<=2;
+    const page=Number(root.dataset.mushafPage)||1,narrow=page<=2,indo=root.classList.contains('qr-qcf-indo');
     const avail=Math.max(120,box.clientWidth*(narrow?0.8:1));
     const lines=[...box.querySelectorAll('.qr-qcf-line')];
     box.style.setProperty('--qcf-fs','40px');lines.forEach(l=>l.classList.add('measure'));
     let widest=1;const natural=lines.map(l=>{const w=l.getBoundingClientRect().width;if(w>widest)widest=w;return w;});
     lines.forEach(l=>l.classList.remove('measure'));
-    const fs=Math.max(12,Math.min(44,40*avail/widest));
+    const fs=Math.max(8,Math.min(indo?64:56,40*avail/widest));
     box.style.setProperty('--qcf-fs',fs.toFixed(2)+'px');
-    box.style.setProperty('--qcf-w',(narrow?avail:box.clientWidth)+'px');
     lines.forEach((l,i)=>l.classList.toggle('short',narrow||natural[i]<widest*0.86));
   }
   let qcfResizeBound=false;
   function qcfBindResize(){
     if(qcfResizeBound)return;qcfResizeBound=true;let t=0;
-    window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>{const r=document.querySelector('#quranVerses .qr-qcf-page');if(r)qcfFit(r);},120);});
+    window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>{const r=document.querySelector('#quranVerses .qr-qcf-page');if(r)qcfApplyZoom(r,0);},120);});
+  }
+  /* two-finger pinch on the page, plus Ctrl+wheel on desktop */
+  function qcfBindPinch(root){
+    const scroll=root.querySelector('.qr-qcf-scroll');if(!scroll||scroll.dataset.pinch)return;scroll.dataset.pinch='1';
+    let start=0,z0=1,raf=0,pending=null;
+    const span=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+    scroll.addEventListener('touchstart',e=>{if(e.touches.length===2){start=span(e.touches)||1;z0=qcfZoom;}},{passive:true});
+    scroll.addEventListener('touchmove',e=>{
+      if(e.touches.length!==2||!start)return;
+      e.preventDefault();
+      const cx=(e.touches[0].clientX+e.touches[1].clientX)/2-scroll.getBoundingClientRect().left;
+      pending={z:z0*span(e.touches)/start,cx};if(raf)return;
+      raf=requestAnimationFrame(()=>{raf=0;if(pending){setQcfZoom(pending.z,pending.cx);pending=null;}});
+    },{passive:false});
+    const end=e=>{if(e.touches.length<2)start=0;};
+    scroll.addEventListener('touchend',end,{passive:true});scroll.addEventListener('touchcancel',end,{passive:true});
+    scroll.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();setQcfZoom(qcfZoom*(e.deltaY<0?1.1:1/1.1),e.clientX-scroll.getBoundingClientRect().left);},{passive:false});
+  }
+  /* tapping a verse selects it and shows the action bar */
+  let selVerse='';
+  function qcfSelect(key){
+    selVerse=key||'';
+    document.querySelectorAll('#quranVerses .qr-qcf-w.qr-qcf-sel').forEach(el=>el.classList.remove('qr-qcf-sel'));
+    let bar=$('quranVerseBar');
+    if(!key){if(bar)bar.hidden=true;return;}
+    document.querySelectorAll(`#quranVerses .qr-qcf-w[data-verse-key="${key}"]`).forEach(el=>el.classList.add('qr-qcf-sel'));
+    if(!bar){
+      bar=document.createElement('div');bar.id='quranVerseBar';bar.className='qr-vbar';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Verse actions');
+      document.body.appendChild(bar);bar.addEventListener('click',onVerseBar);
+    }
+    const [s,a]=key.split(':').map(Number),saved=bookmarks.some(b=>b.surah===s&&b.ayah===a);
+    bar.innerHTML=`<span class="qr-vbar-key">${esc(surahName(s))} ${s}:${a}</span><button type="button" data-vb="play" aria-label="Play from this verse">${ICON.play}<small>Play</small></button><button type="button" data-vb="bookmark" aria-pressed="${saved}" class="${saved?'on':''}" aria-label="Bookmark verse">${saved?ICON.bookmarkOn:ICON.bookmark}<small>Save</small></button><button type="button" data-vb="translation" aria-label="Translation"><span aria-hidden="true">文</span><small>Translation</small></button><button type="button" data-vb="tafsir" aria-label="Tafsir"><span aria-hidden="true">☰</span><small>Tafsir</small></button><button type="button" data-vb="close" aria-label="Close">✕</button>`;
+    bar.hidden=false;
+  }
+  function onVerseBar(e){
+    const b=e.target.closest('[data-vb]');if(!b)return;const k=selVerse;if(!k)return;const [s,a]=k.split(':').map(Number);
+    switch(b.dataset.vb){
+      case 'close':qcfSelect('');break;
+      case 'play':current=s;startPlayback(a);qcfSelect('');break;
+      case 'bookmark':{const i=bookmarks.findIndex(x=>x.surah===s&&x.ayah===a);let on;if(i>=0){bookmarks.splice(i,1);on=false;}else{bookmarks.push({surah:s,ayah:a,name:surahName(s)});on=true;}try{localStorage.setItem(BOOKMARK_KEY,JSON.stringify(bookmarks));}catch(_){}notify(on?`Saved ${k}.`:`Removed ${k} from bookmarks.`);qcfSelect(k);try{renderBookmarks();}catch(_){}break;}
+      case 'translation':if(window.NaseemQuranExtras)window.NaseemQuranExtras.openVerse(k,'translation');break;
+      case 'tafsir':if(window.NaseemQuranExtras)window.NaseemQuranExtras.openVerse(k,'tafsir');break;
+    }
   }
   async function renderQcfPage(host,page){
-    const [payload,names]=await Promise.all([qcfPageData(page),chapterNames(),ensureSurahNameFont()]);
+    const indo=mushafEdition==='indopak';
+    const [payload,names]=await Promise.all([qcfPageData(page,{indo}),chapterNames(),ensureSurahNameFont()]);
     const verses=payload.verses||[];
     const lines=qcfLines(verses,page);
     if(!lines.length)throw new Error('This page came back without its printed lines. Try again.');
-    const fontOk=await ensureQcfFont(page);
-    if(!fontOk)throw new Error('The page font could not be loaded.');
+    if(indo){
+      if(!hasIndo(payload))throw new Error('The Indo-Pak text of this page is not saved yet. Connect once to load it.');
+      await ensureIndoPakFont();
+    }else{
+      const fontOk=await ensureQcfFont(page);
+      if(!fontOk)throw new Error('The page font could not be loaded.');
+    }
     const first=lines[0][1][0],[s0,a0]=String(first.verse_key).split(':').map(Number);
     const out=[];let lastChapter=null;
     for(const [ln,words] of lines){
@@ -695,29 +754,34 @@
       if(a===1&&Number(words[0].position)===1){
         const meta=names.get(s)||{};
         out.push(`<div class="qr-qcf-banner" data-chapter="${s}" dir="rtl"><span class="qr-qcf-sname" translate="no" aria-hidden="true">surah</span><span class="qr-qcf-sname" translate="no" aria-label="${esc(meta.name_simple||'Surah '+s)}">${String(s).padStart(3,'0')}</span></div>`);
-        if(meta.bismillah_pre)out.push('<div class="qr-qcf-bismillah" lang="ar" dir="rtl" translate="no">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>');
+        if(meta.bismillah_pre)out.push('<div class="qr-qcf-bismillah" lang="ar" dir="rtl" translate="no">'+(indo?BISM_INDOPAK:'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ')+'</div>');
       }
       lastChapter=s;
-      const fam=`p${Number(words[0].v1_page)||page}-v1`;
-      out.push(`<div class="qr-qcf-line" data-line="${ln}" style="font-family:'${fam}'" dir="rtl">${words.map(w=>{
+      const fam=indo?"'NaseemIndoPak'":`'p${Number(words[0].v1_page)||page}-v1'`;
+      out.push(`<div class="qr-qcf-line" data-line="${ln}" style="font-family:${fam}" dir="rtl">${words.map(w=>{
         const [ws,wa]=String(w.verse_key).split(':').map(Number),pos=Number(w.position)||1;
-        const cls=w.char_type_name==='end'?'qr-qcf-w qr-verse-end qr-mushaf-end':'qr-qcf-w qr-mushaf-word';
-        return `<span class="${cls}" data-word-key="${ws}:${wa}:${pos}" data-verse-key="${ws}:${wa}" translate="no">${w.code_v1}</span>`;
+        const isEnd=w.char_type_name==='end';
+        const cls=isEnd?'qr-qcf-w qr-verse-end qr-mushaf-end':'qr-qcf-w qr-mushaf-word';
+        const text=indo?(isEnd?Mem.toArabicDigits(wa):(w.text_indopak||'')):w.code_v1;
+        return `<span class="${cls}" data-word-key="${ws}:${wa}:${pos}" data-verse-key="${ws}:${wa}" translate="no">${esc(text)}</span>`;
       }).join('')}</div>`);
     }
     const juz=Number((verses[0]||{}).juz_number)||0;
     const nm=(names.get(s0)||{}).name_simple||`Surah ${s0}`;
-    host.innerHTML=`<section class="qr-mushaf-page qr-qcf-page" data-mushaf-page="${page}" aria-label="Madani Mushaf page ${page}"><div class="qr-qcf-top"><span>${juz?'Juz '+juz:''}</span><span>${esc((names.get(lastChapter)||{}).name_simple||nm)}</span></div><div class="qr-qcf-lines">${out.join('')}</div><div class="qr-qcf-foot"><span>${page}</span></div></section>`;
+    host.innerHTML=`<section class="qr-mushaf-page qr-qcf-page${indo?' qr-qcf-indo':''}" data-mushaf-page="${page}" aria-label="${indo?'Indo-Pak':'Madani'} Mushaf page ${page}"><div class="qr-qcf-top"><span>${juz?'Juz '+juz:''}</span><span>${esc((names.get(lastChapter)||{}).name_simple||nm)}</span></div><div class="qr-qcf-scroll"><div class="qr-qcf-lines">${out.join('')}</div></div><div class="qr-qcf-foot"><span>${page}</span></div><div class="qr-qcf-nav"><button type="button" data-qcf-nav="-1"${page<=1?' disabled':''}>Previous page</button><button type="button" data-qcf-nav="1"${page>=604?' disabled':''}>Next page</button></div></section>`;
     wordElements.clear();host.querySelectorAll('[data-word-key]').forEach(el=>wordElements.set(el.dataset.wordKey,el));
-    qcfFit(host.firstElementChild);qcfBindResize();
-    ensureQcfFont(page+1);
+    const root=host.firstElementChild;
+    qcfApplyZoom(root,0);qcfBindResize();qcfBindPinch(root);
+    root.addEventListener('click',e=>{const nb=e.target.closest('[data-qcf-nav]');if(nb){const n=currentPage+Number(nb.dataset.qcfNav);if(n>=1&&n<=604)loadMushafPage(n).then(()=>window.scrollTo(0,0));return;}const w=e.target.closest('.qr-qcf-w[data-verse-key]');if(!w){qcfSelect('');return;}qcfSelect(w.dataset.verseKey===selVerse?'':w.dataset.verseKey);});
+    if(!indo)ensureQcfFont(page+1);
+    qcfSelect('');
     return {surah:s0,ayah:a0,juz,name:nm,verses:new Set(lines.flatMap(l=>l[1].map(w=>w.verse_key))).size};
   }
   async function offlinePageOf(key){
     try{const m=await getOfflineSurahMap();for(const [k,v] of m){if(!k.startsWith('qcf:'))continue;if((v.verses||[]).some(x=>x.verse_key===key))return Number(k.slice(4));}}catch(_){}
     return 0;
   }
-  const qcfSlim=data=>({verses:(data.verses||[]).map(v=>({verse_key:v.verse_key,verse_number:v.verse_number,juz_number:v.juz_number,words:(v.words||[]).map(w=>({code_v1:w.code_v1,v1_page:w.v1_page,page_number:w.page_number,line_number:w.line_number,position:w.position,char_type_name:w.char_type_name}))}))});
+  const qcfSlim=data=>({verses:(data.verses||[]).map(v=>({verse_key:v.verse_key,verse_number:v.verse_number,juz_number:v.juz_number,words:(v.words||[]).map(w=>({code_v1:w.code_v1,v1_page:w.v1_page,page_number:w.page_number,line_number:w.line_number,position:w.position,char_type_name:w.char_type_name,text_indopak:w.text_indopak}))}))});
   async function downloadMushafPages(onProgress){
     let have=new Set();
     try{const m=await getOfflineSurahMap();have=new Set([...m.keys()].filter(k=>k.startsWith('qcf:')));}catch(_){}
@@ -954,6 +1018,14 @@
       saveProgress(current,number);
     }
     setPlayIcon(!recitation.paused);
+    if(pageReading&&MUSHAF_CATALOG[mushafEdition]?.kind==='qcf'&&!wordElements.has(`${surahNo}:${number}:1`))followPage(surahNo,number);
+  }
+  let followBusy=false;
+  async function followPage(surahNo,number){
+    if(followBusy)return;followBusy=true;
+    try{const pg=await pageOfVerse(surahNo,number);if(pg!==currentPage){await loadMushafPage(pg,{keepAudio:true});current=surahNo;}}catch(_){}
+    finally{followBusy=false;}
+    const el=wordElements.get(`${surahNo}:${number}:1`);if(el&&shouldFollow())el.scrollIntoView({block:'center',behavior:'smooth'});
   }
   function showPlayer(){player.hidden=false;updatePlayerVisibility();syncFullPlayer();}
   function updatePlayerVisibility(){player.classList.toggle('qr-player-away',fullPlayer.hidden===false||!audioQueue.length);syncImmersive();}
@@ -1254,6 +1326,12 @@
   },{passive:true});
   $('quranVerses').addEventListener('pointercancel',()=>{pageSwipeStart=null;},{passive:true});
   document.querySelectorAll('[data-quran-view]').forEach(b=>b.addEventListener('click',()=>switchQuranView(b.dataset.quranView)));
+  (function pageGrid(){
+    const grid=$('quranPageGrid');if(!grid)return;let built=false;
+    const build=()=>{if(built)return;built=true;grid.innerHTML=Array.from({length:604},(_,i)=>`<button type="button" role="listitem" class="qr-pg" data-open-page-no="${i+1}" aria-label="Page ${i+1}">${i+1}</button>`).join('');};
+    document.querySelector('[data-quran-view="page"]')?.addEventListener('click',build);
+    grid.addEventListener('click',async e=>{const b=e.target.closest('[data-open-page-no]');if(!b)return;const n=Number(b.dataset.openPageNo);if(mushafEdition==='quran-uthmani')mushafEdition='qcf';showReader();try{await openPageAt(n,'page');}catch(error){notify(error.message||'Could not open that page.');}});
+  })();
   /* Save every surah (Madani and Indo-Pak scripts, with the default English meaning) for offline reading. Resumable, one writer at a time. */
   async function downloadQuranText(onProgress){
     const stored=await getOfflineSurahMap();let done=0;const total=114*2;
@@ -1345,5 +1423,5 @@
     }catch(_){/* keep the reciters already known */}
   }
   setTimeout(()=>{loadReciters();},1200);
-  window.NaseemQuran={downloadText:downloadQuranText,downloadMushaf:downloadMushafPages,mushafStatus:mushafPagesStatus,textStatus:offlineTextStatus,surahAyahs:n=>Number((surahs[n-1]||{}).numberOfAyahs)||0,pageOfVerse,openPageAt,reciters:()=>QARIS.map(q=>({id:q.id,name:q.name})),layout:()=>({edition,pageReading,readingMode,mushaf:mushafEdition,current,currentPage,ayah:progress.ayah||1,reading:readerOpen()}),setMushaf:chooseMushaf,restoreResume,loadSurah,loadSurahList,loadQuranDuas,openReader,startPlayback,scrollToAyah,source:'Quran.com · verse and word timings',state:()=>({current,audioIndex,queue:audioQueue.length,playMode,memory:Object.keys(memory).length})};
+  window.NaseemQuran={downloadText:downloadQuranText,downloadMushaf:downloadMushafPages,mushafStatus:mushafPagesStatus,textStatus:offlineTextStatus,surahAyahs:n=>Number((surahs[n-1]||{}).numberOfAyahs)||0,pageOfVerse,openPageAt,reciters:()=>QARIS.map(q=>({id:q.id,name:q.name})),layout:()=>({edition,pageReading,readingMode,mushaf:mushafEdition,current,currentPage,ayah:progress.ayah||1,reading:readerOpen()}),setMushaf:chooseMushaf,setZoom:setQcfZoom,getZoom:()=>qcfZoom,restoreResume,loadSurah,loadSurahList,loadQuranDuas,openReader,startPlayback,scrollToAyah,source:'Quran.com · verse and word timings',state:()=>({current,audioIndex,queue:audioQueue.length,playMode,memory:Object.keys(memory).length})};
 })();
