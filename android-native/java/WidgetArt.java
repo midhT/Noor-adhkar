@@ -24,12 +24,12 @@ final class WidgetArt {
 
     static final int K_PRAYER = 0, K_COUNTDOWN = 1, K_TASBEEH = 2, K_HIJRI = 3, K_QUOTE = 4, K_MEAL = 5, K_CUSTOM = 6;
     static final int ART_GLOW = 0, ART_WAVE = 1, ART_ROUTE = 2, ART_QUOTE = 3, ART_CHART = 4;
-    /** Base hue of each widget when the accent is "auto" (every widget gets its own colour, like the reference cards). */
-    private static final int[] HUES = {0xFFE8960F, 0xFF2F7BE0, 0xFF8FA81C, 0xFF7A4FD8, 0xFF12A196, 0xFFE0583A, 0xFF1F9D6B};
 
-    /** Colours resolved from the saved widget theme, accent and widget kind. */
+    /** Colours resolved from the saved widget theme and accent. Monochrome unless an accent is chosen. */
     static final class Style {
         boolean light;
+        boolean mono;
+        int base;
         int glow;
         int bright;
         int fg;
@@ -46,6 +46,7 @@ final class WidgetArt {
         String accent = p.getString(NoorWidgetStore.WIDGET_ACCENT, "auto");
         Style s = new Style();
         s.light = "light".equals(theme);
+        s.mono = !("blue".equals(accent) || "silver".equals(accent) || "emerald".equals(accent));
         if ("blue".equals(accent)) {
             s.glow = 0xFF2F6FD0;
         } else if ("silver".equals(accent)) {
@@ -53,11 +54,19 @@ final class WidgetArt {
         } else if ("emerald".equals(accent)) {
             s.glow = 0xFF1F9D6B;
         } else {
-            s.glow = HUES[Math.max(0, Math.min(HUES.length - 1, kind))];
+            s.glow = s.light ? 0xFF3A3F3D : 0xFFD4D8D6;
         }
-        s.bright = s.light ? mix(s.glow, 0xFF000000, 0.35f) : mix(s.glow, 0xFFFFFFFF, 0.55f);
-        s.fg = s.light ? 0xFF111A15 : 0xFFFFFFFF;
-        s.muted = s.light ? 0xFF26322C : 0xF0FFFFFF;
+        // One flat surface: neutral graphite (dark) or warm paper (light). A chosen accent only tints it faintly
+        // and colours the thin lines, handles and countdown numerals.
+        int neutral = s.light ? 0xFFF2F2EE : 0xFF111314;
+        s.base = s.mono ? neutral : mix(neutral, s.glow, s.light ? 0.07f : 0.10f);
+        if (s.mono) {
+            s.bright = s.light ? 0xFF111111 : 0xFFFFFFFF;
+        } else {
+            s.bright = s.light ? mix(s.glow, 0xFF000000, 0.35f) : mix(s.glow, 0xFFFFFFFF, 0.50f);
+        }
+        s.fg = s.light ? 0xFF0E1110 : 0xFFFFFFFF;
+        s.muted = s.light ? 0xFF2B302E : 0xFFD9DDDB;
         return s;
     }
 
@@ -107,27 +116,15 @@ final class WidgetArt {
         clip.addRoundRect(new RectF(0, 0, bw, bh), r, r, Path.Direction.CW);
         cv.save();
         cv.clipPath(clip);
-        int top = s.light ? mix(s.glow, 0xFFFFFFFF, 0.80f) : mix(s.glow, 0xFF000000, 0.74f);
-        int bottom = s.light ? mix(s.glow, 0xFFFFFFFF, 0.90f) : mix(s.glow, 0xFF000000, 0.88f);
-        p.setShader(new LinearGradient(0, 0, bw * 0.3f, bh, top, bottom, Shader.TileMode.CLAMP));
+        p.setColor(s.base);
         cv.drawRect(0, 0, bw, bh, p);
-        p.setShader(null);
-        // Colour theory: the glow uses the hue darkened to a mid-low luminance, so white text on top of it keeps a
-        // contrast of at least ~4.5:1; the bright tint is reserved for thin lines, handles and large numerals.
-        int gc = s.light ? s.glow : mix(s.glow, 0xFF000000, 0.32f);
-        int strong = s.light ? 0x70 : 0xCC;
-        if (art == ART_ROUTE || art == ART_QUOTE) {
-            glow(cv, bw * 0.95f, bh * 0.05f, Math.max(bw, bh) * 0.80f, withAlpha(gc, strong), p);
-        } else {
-            glow(cv, bw * 0.80f, bh * 1.10f, Math.max(bw * 0.75f, bh * 0.95f), withAlpha(gc, strong), p);
-        }
         if (bw > bh * 1.6f && art != ART_QUOTE) {
             // Wide cards: a frosted panel behind the time/countdown block gives the rectangle structure.
             Paint panel = new Paint(Paint.ANTI_ALIAS_FLAG);
-            panel.setColor(withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, s.light ? 0x10 : 0x1C));
+            panel.setColor(withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, s.light ? 0x0C : 0x14));
             RectF pr = new RectF(bw - 160f * u, 12f * u, bw - 12f * u, 80f * u);
             cv.drawRoundRect(pr, 16f * u, 16f * u, panel);
-            Paint pl = line(Math.max(1f, 1f * u), withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, 0x26));
+            Paint pl = line(Math.max(1f, 1f * u), withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, 0x30));
             cv.drawRoundRect(pr, 16f * u, 16f * u, pl);
         }
         if (art == ART_QUOTE) {
@@ -145,8 +142,7 @@ final class WidgetArt {
         st.setStyle(Paint.Style.STROKE);
         float sw = Math.max(1f, 1.2f * u);
         st.setStrokeWidth(sw);
-        st.setShader(new LinearGradient(0, 0, 0, bh,
-            s.light ? 0xA0FFFFFF : 0x40FFFFFF, withAlpha(s.glow, s.light ? 0x60 : 0x70), Shader.TileMode.CLAMP));
+        st.setColor(withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, s.light ? 0x26 : 0x2A));
         cv.drawRoundRect(new RectF(sw / 2, sw / 2, bw - sw / 2, bh - sw / 2), r - sw / 2, r - sw / 2, st);
         return bmp;
     }
@@ -163,7 +159,7 @@ final class WidgetArt {
 
     private static void handle(Canvas cv, float x, float y, float rad, Style s) {
         Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
-        g.setShader(new RadialGradient(x, y, rad * 3.2f, withAlpha(s.bright, 0xB0), withAlpha(s.bright, 0), Shader.TileMode.CLAMP));
+        g.setShader(new RadialGradient(x, y, rad * 3.2f, withAlpha(s.bright, 0x40), withAlpha(s.bright, 0), Shader.TileMode.CLAMP));
         cv.drawCircle(x, y, rad * 3.2f, g);
         Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
         dot.setColor(0xFFFFFFFF);
@@ -185,7 +181,7 @@ final class WidgetArt {
         fill.lineTo(0, bh);
         fill.close();
         Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
-        f.setShader(new LinearGradient(0, base - amp, 0, bh, withAlpha(s.bright, 0x66), withAlpha(s.glow, 0x22), Shader.TileMode.CLAMP));
+        f.setShader(new LinearGradient(0, base - amp, 0, bh, withAlpha(s.bright, 0x30), withAlpha(s.bright, 0x08), Shader.TileMode.CLAMP));
         cv.drawPath(fill, f);
         cv.drawPath(edge, line(2f * u, withAlpha(s.bright, 0xE0)));
         float mx = bw * 0.5f;
@@ -217,7 +213,7 @@ final class WidgetArt {
         area.lineTo(x1, bh);
         area.close();
         Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
-        f.setShader(new LinearGradient(0, mid - amp * 2, 0, bh, withAlpha(s.bright, 0x50), withAlpha(s.glow, 0x00), Shader.TileMode.CLAMP));
+        f.setShader(new LinearGradient(0, mid - amp * 2, 0, bh, withAlpha(s.bright, 0x30), withAlpha(s.bright, 0x00), Shader.TileMode.CLAMP));
         cv.drawPath(area, f);
         cv.drawPath(line, line(2.4f * u, withAlpha(s.bright, 0xF0)));
         handle(cv, hx, hy, 4f * u, s);
@@ -248,7 +244,7 @@ final class WidgetArt {
         Path cut = new Path();
         cut.addCircle(hx + cr * 0.45f, y - cr * 0.1f, cr * 0.85f, Path.Direction.CW);
         Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
-        halo.setShader(new RadialGradient(hx, y, cr * 2.6f, withAlpha(s.bright, 0xA0), withAlpha(s.bright, 0), Shader.TileMode.CLAMP));
+        halo.setShader(new RadialGradient(hx, y, cr * 2.6f, withAlpha(s.bright, 0x40), withAlpha(s.bright, 0), Shader.TileMode.CLAMP));
         cv.drawCircle(hx, y, cr * 2.6f, halo);
         if (disc.op(cut, Path.Op.DIFFERENCE)) {
             Paint moon = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -266,7 +262,7 @@ final class WidgetArt {
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTextSize(Math.min(bh * 1.1f, 120f * u));
         t.setTypeface(Typeface.SERIF);
-        t.setColor(withAlpha(s.light ? s.glow : 0xFFFFFFFF, s.light ? 0x30 : 0x22));
+        t.setColor(withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, s.light ? 0x12 : 0x14));
         cv.drawText("\u201C", bw * 0.58f, bh * 0.72f, t);
     }
 
@@ -287,7 +283,7 @@ final class WidgetArt {
         Paint track = line(4f * d, withAlpha(s.light ? 0xFF000000 : 0xFFFFFFFF, 0x2E));
         cv.drawArc(oval, 180f, 180f, false, track);
         if (pr > 0.004f) {
-            Paint glowP = line(10f * d, withAlpha(s.bright, 0x55));
+            Paint glowP = line(8f * d, withAlpha(s.bright, 0x30));
             cv.drawArc(oval, 180f, 180f * pr, false, glowP);
             Paint main = line(4f * d, s.bright);
             cv.drawArc(oval, 180f, 180f * pr, false, main);
