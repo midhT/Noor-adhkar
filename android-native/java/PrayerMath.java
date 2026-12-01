@@ -127,7 +127,7 @@ final class PrayerMath {
 
     private static boolean hasTimeWidgets(Context context) {
         AppWidgetManager m = AppWidgetManager.getInstance(context);
-        Class<?>[] types = {PrayerWidgetProvider.class, CountdownWidgetProvider.class, CustomWidgetProvider.class};
+        Class<?>[] types = {PrayerWidgetProvider.class, CountdownWidgetProvider.class, CustomWidgetProvider.class, MealWidgetProvider.class};
         for (Class<?> type : types) {
             int[] ids = m.getAppWidgetIds(new ComponentName(context, type));
             if (ids != null && ids.length > 0) return true;

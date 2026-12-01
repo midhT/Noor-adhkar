@@ -50,6 +50,8 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         updateAll(context);
         CountdownWidgetProvider.updateAll(context);
         CustomWidgetProvider.updateAll(context);
+        MealWidgetProvider.updateAll(context);
+        ReflectionWidgetProvider.updateAll(context);
         PrayerMath.scheduleRefresh(context);
     }
 
@@ -69,10 +71,12 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
     private static RemoteViews build(Context c, AppWidgetManager m, int id) {
         int[] sz = NoorWidgetStore.sizeDp(m, id, 250, 110);
         boolean wide = sz[0] >= 200 && sz[1] >= 95;
-        WidgetArt.Style s = WidgetArt.style(c);
+        WidgetArt.Style s = WidgetArt.style(c, WidgetArt.K_PRAYER);
         RemoteViews v = new RemoteViews(c.getPackageName(), wide ? R.layout.widget_prayer : R.layout.widget_prayer_small);
-        v.setImageViewBitmap(R.id.pw_bg, WidgetArt.card(c, sz[0], sz[1], s, false));
-        NoorWidgetStore.applyDensity(c, v, R.id.pw_content, 16, 11);
+        v.setImageViewBitmap(R.id.pw_bg, WidgetArt.card(c, sz[0], sz[1], s, WidgetArt.ART_GLOW, 0f));
+        int arcH = wide ? Math.max(26, Math.min(60, sz[1] - 110 + 38)) : 28;
+        if (wide) v.setViewVisibility(R.id.pw_row, sz[1] >= 135 ? View.VISIBLE : View.GONE);
+        NoorWidgetStore.applyDensity(c, v, R.id.pw_content, 22, 16);
         NoorWidgetStore.bindOpenApp(c, v, R.id.pw_root, 0);
         v.setTextColor(R.id.pw_kicker, s.muted);
         v.setTextColor(R.id.pw_title, s.fg);
@@ -103,7 +107,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             v.setViewVisibility(R.id.pw_timer, View.GONE);
             v.setViewVisibility(R.id.pw_hint, View.VISIBLE);
             v.setTextViewText(R.id.pw_hint, "Open Naseem to set prayer times");
-            v.setImageViewBitmap(R.id.pw_bar, WidgetArt.bar(c, Math.max(60, sz[0] - 32), 0f, s));
+            v.setImageViewBitmap(R.id.pw_bar, WidgetArt.arc(c, Math.max(60, sz[0] - 32), arcH, 0f, s));
             return v;
         }
         int idx = (int) next[0];
@@ -115,7 +119,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         v.setViewVisibility(R.id.pw_hint, View.GONE);
         v.setChronometerCountDown(R.id.pw_timer, true);
         v.setChronometer(R.id.pw_timer, SystemClock.elapsedRealtime() + (at - now), null, true);
-        v.setImageViewBitmap(R.id.pw_bar, WidgetArt.bar(c, Math.max(60, sz[0] - 32), PrayerMath.progress(c, next), s));
+        v.setImageViewBitmap(R.id.pw_bar, WidgetArt.arc(c, Math.max(60, sz[0] - 32), arcH, PrayerMath.progress(c, next), s));
         return v;
     }
 }

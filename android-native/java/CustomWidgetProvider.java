@@ -135,7 +135,7 @@ public class CustomWidgetProvider extends AppWidgetProvider {
         int[] sz = NoorWidgetStore.sizeDp(m, id, 180, 120);
         WidgetArt.Style s = WidgetArt.style(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_custom);
-        v.setImageViewBitmap(R.id.cw_bg, WidgetArt.card(c, sz[0], sz[1], s, true));
+        v.setImageViewBitmap(R.id.cw_bg, WidgetArt.card(c, sz[0], sz[1], s, WidgetArt.ART_GLOW, 0f));
         int pad = NoorWidgetStore.dp(c, compact ? 11 : 16);
         v.setViewPadding(R.id.cw_content, pad, pad, pad, pad);
 

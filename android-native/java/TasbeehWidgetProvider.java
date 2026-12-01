@@ -70,20 +70,20 @@ public class TasbeehWidgetProvider extends AppWidgetProvider {
             target = Math.max(1, p.getInt(NoorWidgetStore.TASBEEH_TARGET, 100));
         }
         int[] sz = NoorWidgetStore.sizeDp(m, id, 140, 140);
-        WidgetArt.Style s = WidgetArt.style(c);
+        WidgetArt.Style s = WidgetArt.style(c, WidgetArt.K_TASBEEH);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_tasbeeh);
-        v.setImageViewBitmap(R.id.tw_bg, WidgetArt.card(c, sz[0], sz[1], s, false));
-        NoorWidgetStore.applyDensity(c, v, R.id.tw_content, 16, 11);
+        v.setImageViewBitmap(R.id.tw_bg, WidgetArt.card(c, sz[0], sz[1], s, WidgetArt.ART_CHART, Math.min(1f, count / (float) target)));
+        NoorWidgetStore.applyDensity(c, v, R.id.tw_content, 22, 16);
         v.setTextColor(R.id.tw_name, s.fg);
         v.setTextColor(R.id.tw_arabic, s.muted);
         v.setTextColor(R.id.tw_count, s.fg);
         v.setTextColor(R.id.tw_target, count >= target ? s.bright : s.muted);
         v.setTextViewText(R.id.tw_name, name);
         v.setTextViewText(R.id.tw_arabic, arabic);
-        v.setViewVisibility(R.id.tw_arabic, arabic.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.tw_arabic, (arabic.isEmpty() || sz[1] < 170) ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.tw_count, String.valueOf(count));
         v.setTextViewText(R.id.tw_target, count >= target ? "Target reached" : "of " + target + " · tap to count");
-        v.setImageViewBitmap(R.id.tw_bar, WidgetArt.bar(c, Math.max(60, sz[0] - 32), Math.min(1f, count / (float) target), s));
+        v.setViewVisibility(R.id.tw_bar, View.GONE);
 
         Intent tap = new Intent(c, TasbeehWidgetProvider.class).setAction(ACTION_TAP);
         v.setOnClickPendingIntent(R.id.tw_count_area,

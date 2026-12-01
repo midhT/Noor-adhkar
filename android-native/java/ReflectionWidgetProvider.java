@@ -62,19 +62,24 @@ public class ReflectionWidgetProvider extends AppWidgetProvider {
             text = p.getString(NoorWidgetStore.REFLECTION_TEXT, "");
             source = p.getString(NoorWidgetStore.REFLECTION_SOURCE, "");
         }
+        String[] today = WidgetData.quoteToday(c);
+        if (today != null && !today[0].isEmpty()) {
+            text = today[0];
+            source = today[1] + (today[2].isEmpty() ? "" : " · " + today[2]);
+        }
         boolean has = text != null && !text.trim().isEmpty();
         int[] sz = NoorWidgetStore.sizeDp(m, id, 250, 110);
-        float sp = sz[1] >= 150 ? 16f : 14f;
-        WidgetArt.Style s = WidgetArt.style(c);
+        float sp = sz[1] >= 150 ? 18f : 15f;
+        WidgetArt.Style s = WidgetArt.style(c, WidgetArt.K_QUOTE);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_reflection);
-        v.setImageViewBitmap(R.id.rw_bg, WidgetArt.card(c, sz[0], sz[1], s, true));
-        NoorWidgetStore.applyDensity(c, v, R.id.rw_content, 18, 12);
+        v.setImageViewBitmap(R.id.rw_bg, WidgetArt.card(c, sz[0], sz[1], s, WidgetArt.ART_QUOTE, 0f));
+        NoorWidgetStore.applyDensity(c, v, R.id.rw_content, 26, 18);
         NoorWidgetStore.bindOpenApp(c, v, R.id.rw_root, 41);
         v.setTextColor(R.id.rw_kicker, s.bright);
         v.setTextColor(R.id.rw_text, s.fg);
         v.setTextColor(R.id.rw_source, s.muted);
         v.setTextViewTextSize(R.id.rw_text, TypedValue.COMPLEX_UNIT_SP, sp);
-        v.setTextViewText(R.id.rw_text, has ? fit(text.trim(), sz[0], sz[1], sp) : "Open Naseem to load today’s reflection.");
+        v.setTextViewText(R.id.rw_text, has ? fit(text.trim(), sz[0], sz[1], sp) : "Open Naseem to load today’s quote.");
         boolean hasSource = has && source != null && !source.trim().isEmpty();
         v.setViewVisibility(R.id.rw_source, hasSource ? View.VISIBLE : View.GONE);
         v.setTextViewText(R.id.rw_source, hasSource ? source.trim() : "");

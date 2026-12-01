@@ -26,6 +26,9 @@ final class NoorWidgetStore {
     static final String HIJRI_SYNC_DAY = "hijri_sync_day";
     static final String REFLECTION_TEXT = "reflection_text";
     static final String REFLECTION_SOURCE = "reflection_source";
+    static final String MEAL_SUHOOR_IDS = "meal_suhoor_ids";
+    static final String MEAL_IFTAR_IDS = "meal_iftar_ids";
+    static final String MEAL_OFFSET = "meal_offset";
     static final String WIDGET_THEME = "widget_theme";
     static final String WIDGET_ACCENT = "widget_accent";
     static final String WIDGET_DENSITY = "widget_density";
@@ -92,5 +95,8 @@ final class NoorWidgetStore {
         TasbeehWidgetProvider.refreshAll(c);
         HijriWidgetProvider.refreshAll(c);
         ReflectionWidgetProvider.refreshAll(c);
+        CountdownWidgetProvider.updateAll(c);
+        CustomWidgetProvider.updateAll(c);
+        MealWidgetProvider.refreshAll(c);
     }
 }

@@ -48,7 +48,7 @@ const small = idsOf(layouts.widget_prayer_small);
 for (const id of ['pw_root', 'pw_bg', 'pw_content', 'pw_kicker', 'pw_title', 'pw_timer', 'pw_time', 'pw_hint', 'pw_bar']) assert.ok(small.has(id), `widget_prayer_small is missing ${id}`);
 
 // 4. Every id a provider binds exists in the layout it inflates.
-const bindings = { PrayerWidgetProvider: 'widget_prayer', CountdownWidgetProvider: 'widget_countdown', TasbeehWidgetProvider: 'widget_tasbeeh', HijriWidgetProvider: 'widget_hijri', ReflectionWidgetProvider: 'widget_reflection', CustomWidgetProvider: 'widget_custom' };
+const bindings = { PrayerWidgetProvider: 'widget_prayer', CountdownWidgetProvider: 'widget_countdown', TasbeehWidgetProvider: 'widget_tasbeeh', HijriWidgetProvider: 'widget_hijri', ReflectionWidgetProvider: 'widget_reflection', CustomWidgetProvider: 'widget_custom', MealWidgetProvider: 'widget_meal' };
 for (const [cls, layout] of Object.entries(bindings)) {
   const ids = idsOf(layouts[layout]);
   for (const [, id] of read(join(native, 'java', cls + '.java')).matchAll(/\bR\.id\.(\w+)/g)) assert.ok(ids.has(id), `${cls}: R.id.${id} is not in ${layout}.xml`);
@@ -83,3 +83,18 @@ const plugin = read(join(native, 'java/NoorWidgetsPlugin.java'));
 const bridge = read(join(root, 'www/native.js'));
 for (const [, m] of plugin.matchAll(/@PluginMethod\s+public void (\w+)\(/g)) assert.ok(bridge.includes(`NoorWidgets.${m}(`), `www/native.js does not call NoorWidgets.${m}`);
 console.log('Native widget sources: resource, manifest, idempotent-patch and bridge checks passed.');
+
+// 6. Bundled quote and dua data used by the app and (through the APK assets) by the widgets.
+{
+  const quotes = JSON.parse(read(join(root, 'www/data/quotes.json'))).quotes;
+  assert.ok(quotes.length >= 100, 'quotes.json should hold at least 100 sourced quotes');
+  for (const q of quotes) assert.ok(q.t && q.a && q.s, `quote ${q.id} needs text, author and source`);
+  assert.equal(new Set(quotes.map(q => q.t)).size, quotes.length, 'duplicate quote text');
+  const duas = JSON.parse(read(join(root, 'www/data/duas.json'))).duas;
+  for (const w of ['suhoor', 'iftar']) assert.ok(duas.filter(d => d.when === w && d.default).length >= 1, `${w} needs a default dua`);
+  for (const d of duas) assert.ok(d.ar && d.tr && d.en && d.src && d.grade, `dua ${d.id} is incomplete`);
+  const all = JSON.stringify(duas);
+  assert.ok(!/Allahumma laka sumtu|bi rahmatika/i.test(all), 'weak iftar duas must not be shipped');
+  assert.ok(duas.some(d => d.id === 'i-dhahaba' && /Dawud 2357/.test(d.src)));
+  assert.match(read(join(native, 'java/WidgetData.java')), /public\/data\/quotes\.json/);
+}

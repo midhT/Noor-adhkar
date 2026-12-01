@@ -60,10 +60,10 @@ public class HijriWidgetProvider extends AppWidgetProvider {
         boolean has = date != null && !date.isEmpty();
         boolean stale = has && !NoorWidgetStore.todayKey().equals(syncDay);
         int[] sz = NoorWidgetStore.sizeDp(m, id, 160, 110);
-        WidgetArt.Style s = WidgetArt.style(c);
+        WidgetArt.Style s = WidgetArt.style(c, WidgetArt.K_HIJRI);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_hijri);
-        v.setImageViewBitmap(R.id.hw_bg, WidgetArt.card(c, sz[0], sz[1], s, true));
-        NoorWidgetStore.applyDensity(c, v, R.id.hw_content, 18, 12);
+        int pd = NoorWidgetStore.dp(c, NoorWidgetStore.isCompact(c) ? 16 : 22);
+        v.setViewPadding(R.id.hw_content, pd, pd, pd, NoorWidgetStore.dp(c, 34));
         NoorWidgetStore.bindOpenApp(c, v, R.id.hw_root, 21);
         v.setTextColor(R.id.hw_kicker, s.muted);
         v.setTextColor(R.id.hw_day, stale ? s.muted : s.fg);
@@ -80,6 +80,9 @@ public class HijriWidgetProvider extends AppWidgetProvider {
         } else {
             rest = "Open Naseem to sync the Hijri date";
         }
+        float monthProgress = 0f;
+        try { if (!day.isEmpty()) monthProgress = Math.max(0f, Math.min(1f, Integer.parseInt(day) / 29.5f)); } catch (Exception ignored) { }
+        v.setImageViewBitmap(R.id.hw_bg, WidgetArt.card(c, sz[0], sz[1], s, WidgetArt.ART_ROUTE, monthProgress));
         v.setTextViewText(R.id.hw_day, day);
         v.setViewVisibility(R.id.hw_day, day.isEmpty() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.hw_month, rest);

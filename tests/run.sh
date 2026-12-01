@@ -58,6 +58,7 @@ run_py_test tests/test_p0.py
 run_py_test tests/test_adhkar_ui.py
 run_py_test tests/test_custom_routines_ui.py
 run_py_test tests/test_widget_studio_ui.py
+run_py_test tests/test_widget_quotes_duas.py
 run_py_test tests/test_compass_nav.py
 run_py_test tests/test_quran_ui.py
 NASEEM_FULL_MOTION=1 run_py_test tests/test_quran_ui.py

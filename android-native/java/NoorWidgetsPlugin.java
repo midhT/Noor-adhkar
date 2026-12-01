@@ -76,13 +76,37 @@ public class NoorWidgetsPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Saves which duas the Suhoor/Iftar widget may show (comma-separated ids from duas.json). */
+    @PluginMethod
+    public void setMealDuas(PluginCall call) {
+        String suhoor = cleanIds(call.getString("suhoor", ""));
+        String iftar = cleanIds(call.getString("iftar", ""));
+        synchronized (NoorWidgetStore.LOCK) {
+            NoorWidgetStore.prefs(getContext()).edit()
+                .putString(NoorWidgetStore.MEAL_SUHOOR_IDS, suhoor)
+                .putString(NoorWidgetStore.MEAL_IFTAR_IDS, iftar)
+                .putInt(NoorWidgetStore.MEAL_OFFSET, 0).apply();
+        }
+        MealWidgetProvider.refreshAll(getContext());
+        call.resolve();
+    }
+
+    private static String cleanIds(String raw) {
+        StringBuilder out = new StringBuilder();
+        for (String id : (raw == null ? "" : raw).split(",")) {
+            String t = id.trim();
+            if (t.matches("[a-z0-9-]{1,40}")) out.append(out.length() == 0 ? "" : ",").append(t);
+        }
+        return out.toString();
+    }
+
     @PluginMethod
     public void setWidgetStyle(PluginCall call) {
         String theme = call.getString("theme", "dark");
-        String accent = call.getString("accent", "emerald");
+        String accent = call.getString("accent", "auto");
         String density = call.getString("density", "comfortable");
         if (!theme.equals("light") && !theme.equals("dark")) theme = "dark";
-        if (!accent.equals("emerald") && !accent.equals("silver") && !accent.equals("blue")) accent = "emerald";
+        if (!accent.equals("auto") && !accent.equals("emerald") && !accent.equals("silver") && !accent.equals("blue")) accent = "auto";
         if (!density.equals("compact") && !density.equals("comfortable")) density = "comfortable";
         synchronized (NoorWidgetStore.LOCK) {
             NoorWidgetStore.prefs(getContext()).edit()

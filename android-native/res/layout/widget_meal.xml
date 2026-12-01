@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ml_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/ml_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/noor_widget_bg" android:importantForAccessibility="no" />
+    <LinearLayout android:id="@+id/ml_content" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="16dp">
+        <LinearLayout android:id="@+id/ml_head" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:textStyle="bold" android:id="@+id/ml_kicker" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:letterSpacing="0.08" android:maxLines="1" android:text="SUHOOR 5:12 AM  ·  IFTAR 5:48 PM" android:textColor="#CCFFFFFF" android:textSize="10sp" />
+                <TextView android:textStyle="bold" android:id="@+id/ml_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:fontFamily="sans-serif-medium" android:maxLines="1"
+                    android:text="Iftar" android:textColor="#FFFFFFFF" android:textSize="20sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
+                <Chronometer android:textStyle="bold" android:id="@+id/ml_timer" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium" android:textColor="#FFFFFFFF" android:textSize="24sp" />
+                <TextView android:textStyle="bold" android:id="@+id/ml_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:maxLines="1" android:text="5:48 PM" android:textColor="#CCFFFFFF" android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/ml_dua_area" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:layout_marginTop="6dp" android:gravity="center_vertical" android:orientation="vertical">
+            <TextView android:textStyle="bold" android:id="@+id/ml_ar" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_horizontal" android:lineSpacingMultiplier="1.15" android:text="" android:textColor="#FFFFFFFF" android:textSize="16sp" />
+            <TextView android:textStyle="bold" android:id="@+id/ml_en" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="3dp" android:gravity="center_horizontal" android:text="" android:textColor="#CCFFFFFF" android:textSize="12sp" />
+            <TextView android:textStyle="bold" android:id="@+id/ml_src" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:ellipsize="end" android:gravity="center_horizontal" android:maxLines="1" android:text="" android:textColor="#CCFFFFFF" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

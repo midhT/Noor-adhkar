@@ -50,22 +50,25 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         int[] sz = NoorWidgetStore.sizeDp(m, id, 150, 150);
         int side = Math.max(90, Math.min(sz[0], sz[1]));
         boolean small = side < 140;
-        WidgetArt.Style s = WidgetArt.style(c);
+        WidgetArt.Style s = WidgetArt.style(c, WidgetArt.K_COUNTDOWN);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_countdown);
-        v.setImageViewBitmap(R.id.sc_bg, WidgetArt.card(c, sz[0], sz[1], s, false));
+        float prog = 0f;
+        long[] nxt = PrayerMath.findNext(c);
+        if (nxt != null) prog = PrayerMath.progress(c, nxt);
+        v.setImageViewBitmap(R.id.sc_bg, WidgetArt.card(c, sz[0], sz[1], s, WidgetArt.ART_WAVE, prog));
+        v.setViewVisibility(R.id.sc_dial, View.GONE);
         NoorWidgetStore.bindOpenApp(c, v, R.id.sc_root, 31);
         v.setTextColor(R.id.sc_kicker, s.muted);
         v.setTextColor(R.id.sc_name, s.fg);
         v.setTextColor(R.id.sc_timer, s.fg);
         v.setTextColor(R.id.sc_time, s.bright);
         v.setTextColor(R.id.sc_hint, s.muted);
-        v.setTextViewTextSize(R.id.sc_name, TypedValue.COMPLEX_UNIT_SP, small ? 13 : 17);
+        v.setTextViewTextSize(R.id.sc_name, TypedValue.COMPLEX_UNIT_SP, small ? 14 : 18);
         v.setTextViewTextSize(R.id.sc_timer, TypedValue.COMPLEX_UNIT_SP, small ? 22 : 32);
-        v.setTextViewTextSize(R.id.sc_time, TypedValue.COMPLEX_UNIT_SP, small ? 10 : 12);
+        v.setTextViewTextSize(R.id.sc_time, TypedValue.COMPLEX_UNIT_SP, small ? 11 : 13);
 
         long[] next = PrayerMath.findNext(c);
         if (next == null) {
-            v.setImageViewBitmap(R.id.sc_dial, WidgetArt.dial(c, side - 20, 0f, s));
             v.setTextViewText(R.id.sc_name, "Next prayer");
             v.setViewVisibility(R.id.sc_timer, View.GONE);
             v.setViewVisibility(R.id.sc_time, View.GONE);
@@ -76,7 +79,6 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         int idx = (int) next[0];
         long now = System.currentTimeMillis();
         int minutes = PrayerMath.readMinutes(c, (int) next[2])[idx];
-        v.setImageViewBitmap(R.id.sc_dial, WidgetArt.dial(c, side - 20, PrayerMath.progress(c, next), s));
         v.setTextViewText(R.id.sc_name, PrayerMath.LABELS[idx]);
         v.setTextViewText(R.id.sc_time, (next[2] == 1 ? "Tomorrow " : "") + PrayerMath.fmt(minutes));
         v.setViewVisibility(R.id.sc_timer, View.VISIBLE);

@@ -70,6 +70,7 @@ const widgetReceivers = [
   { cls: 'TasbeehWidgetProvider', label: 'noor_tasbeeh_widget_label', info: 'tasbeeh_widget_info' },
   { cls: 'HijriWidgetProvider', label: 'noor_hijri_widget_label', info: 'hijri_widget_info' },
   { cls: 'ReflectionWidgetProvider', label: 'noor_reflection_widget_label', info: 'reflection_widget_info' },
+  { cls: 'MealWidgetProvider', label: 'noor_meal_widget_label', info: 'meal_widget_info', extraActions: ['com.noor.adhkar.MEAL_NEXT_DUA'] },
   { cls: 'CustomWidgetProvider', label: 'noor_custom_widget_label', info: 'custom_widget_info' }
 ];
 for (const w of widgetReceivers) {
