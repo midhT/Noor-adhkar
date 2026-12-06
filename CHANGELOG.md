@@ -1,5 +1,12 @@
 # Naseem Changelog
 
+## Performance pass (cache v4127)
+- Bottom navigation: removed a per-frame layout measurement of the hidden tab pill; the glass lens now rewrites a style value only when it changed. Style recalculation per tab switch dropped sharply in a throttled-CPU test.
+- Adaptive glass no longer rewrites body-level custom properties when the rounded value has not moved (each write restyled the whole page), and skips sampling entirely in Smooth mode.
+- Smooth mode now means no backdrop blur at all (near-opaque tint instead), no animated tab-name growth and no lens spring.
+- Auto mode learns from the phone: it times the frames of the first tab switches and, if too many are slow, switches to Smooth and remembers it. Settings > Appearance > Full animations turns this off.
+- Not verified: behaviour on a physical low-end phone. Numbers come from headless Chromium with 6x CPU throttle and software rendering.
+
 ## 4.1.0 · candidate Android build 40114
 - Reduced primary navigation to Home, Dhikr, Salah, Quran and You. More features and Zakat are reachable from the You hub; all settings and account controls remain available.
 - Added a LastWave-inspired Liquid Glass bottom navigation with a muted emerald active state.

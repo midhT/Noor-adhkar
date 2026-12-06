@@ -59,20 +59,25 @@
   let adTimer = 0;
   function adapt() {
     adTimer = 0;
-    if (!bd.classList.contains('glass')) { bd.style.removeProperty('--glass-blur'); bd.style.removeProperty('--tint-a'); return; }
+    // No glass, or Smooth mode (no blur, fixed near-opaque tint from glass.css): nothing to sample, and an inline --tint-a would override the CSS.
+    if (!bd.classList.contains('glass') || bd.classList.contains('lite')) { bd.style.removeProperty('--glass-blur'); bd.style.removeProperty('--tint-a'); return; }
     const l = sampleLum(innerHeight - 50); if (l == null) return;
     const light = bd.classList.contains('light');
     const c = Math.max(0, Math.min(1, light ? 1 - l : l));   // how much the backdrop fights the glass
     const mid = 1 - Math.abs(l - .5) * 2;                    // mid-tone busy backdrops are the noisiest
     const k = Math.max(c, mid * .6);
-    bd.style.setProperty('--glass-blur', (9 + 9 * k).toFixed(1) + 'px');
-    bd.style.setProperty('--tint-a', ((light ? .30 : .26) + .26 * k).toFixed(2));
+    // body-level custom properties restyle the whole document, so only write when the (rounded) value actually moved
+    const blur = (Math.round((9 + 9 * k) * 2) / 2).toFixed(1) + 'px', tint = ((light ? .30 : .26) + .26 * k).toFixed(2);
+    if (bd.style.getPropertyValue('--glass-blur') !== blur) bd.style.setProperty('--glass-blur', blur);
+    if (bd.style.getPropertyValue('--tint-a') !== tint) bd.style.setProperty('--tint-a', tint);
   }
   const queueAdapt = () => { clearTimeout(adTimer); adTimer = setTimeout(adapt, 260); };   // debounced: never runs while a finger is still scrolling
   addEventListener('scroll', queueAdapt, { passive: true, capture: true });
   doc.addEventListener('naseem:theme-changed', queueAdapt);
   doc.addEventListener('click', () => setTimeout(queueAdapt, 400), true);
   setTimeout(adapt, 1200);
+  let wasLite = bd.classList.contains('lite');
+  new MutationObserver(() => { const l = bd.classList.contains('lite'); if (l !== wasLite) { wasLite = l; adapt(); } }).observe(bd, { attributes: true, attributeFilter: ['class'] });
   window.NaseemGlass = { get: () => mode, set, adapt };
   apply(); cApply(); aApply();
 })();

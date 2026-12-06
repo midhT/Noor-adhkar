@@ -16,7 +16,7 @@
 
   let slotPx = 0, items = [], copyItems = [];
   function buildCopy() {
-    items = tabs(); copy.textContent = ''; copyItems = items.map(t => {
+    items = tabs(); oc.length = 0; copy.textContent = ''; copyItems = items.map(t => {
       const c = t.cloneNode(true); c.removeAttribute('data-screen'); c.removeAttribute('id'); c.tabIndex = -1; c.setAttribute('aria-hidden', 'true'); c.disabled = true; copy.appendChild(c); return c;
     });
   }
@@ -30,27 +30,33 @@
   // so the refraction can never trail the capsule. Dragging writes the finger position straight through; settling uses a spring.
   let cur = 0, vel = 0, target = 0, raf = 0, last = 0;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wc = Object.create(null), oc = [];       // last written values: an unchanged custom property is not rewritten (each write restyles the bar)
+  const put = (k, v) => { if (wc[k] !== v) { wc[k] = v; nav.style.setProperty(k, v); } };
   const write = p => {
     const px = p * slotPx, now = performance.now();
-    nav.style.setProperty('--lens', p.toFixed(3)); nav.style.setProperty('--lpx', px.toFixed(2) + 'px'); nav.style.setProperty('--lx', (4 + px).toFixed(2) + 'px');
+    put('--lens', p.toFixed(3)); put('--lpx', px.toFixed(2) + 'px'); put('--lx', (4 + px).toFixed(2) + 'px');
     // speed along the bar (slots per second) stretches the lens a little, like a drop being pulled
     const dt = now - lastT; if (dt > 0 && dt < 120) fv = fv * .6 + ((p - lastP) / dt * 1000) * .4; else fv = 0;
     lastP = p; lastT = now;
-    nav.style.setProperty('--fx', Math.min(.12, Math.abs(fv) * .018).toFixed(3));
+    put('--fx', Math.min(.12, Math.abs(fv) * .018).toFixed(3));
     // the real icon fades out as the lens reaches it; the magnified copy inside the lens shows in its place
-    for (let i = 0; i < items.length; i++) { const d = Math.abs(p - i), o = nav.classList.contains('no-active') ? 1 : Math.max(0, Math.min(1, (d - .28) / .4)); items[i].style.setProperty('--o', o.toFixed(2)); }
+    const none = nav.classList.contains('no-active');
+    for (let i = 0; i < items.length; i++) {
+      const d = Math.abs(p - i), o = (none ? 1 : Math.max(0, Math.min(1, (d - .28) / .4))).toFixed(2);
+      if (oc[i] !== o) { oc[i] = o; items[i].style.setProperty('--o', o); }
+    }
   };
   function step(t) {
     const dt = Math.min(0.034, (t - last) / 1000 || 0.016); last = t;
     const K = 480, C = 36;                                  // damping ratio ~0.82: tight, with one soft overshoot (LastWave uses 0.9 / 520)
     vel += (-K * (cur - target) - C * vel) * dt; cur += vel * dt;
     write(cur);
-    if (Math.abs(vel) < 0.004 && Math.abs(cur - target) < 0.002) { cur = target; vel = 0; fv = 0; write(cur); nav.style.setProperty('--fx', '0'); raf = 0; return; }
+    if (Math.abs(vel) < 0.004 && Math.abs(cur - target) < 0.002) { cur = target; vel = 0; fv = 0; write(cur); put('--fx', '0'); raf = 0; return; }
     raf = requestAnimationFrame(step);
   }
   const setPos = (p, instant) => {
     target = p;
-    if (instant || reduced() || !nav.isConnected) { cancelAnimationFrame(raf); raf = 0; cur = p; vel = 0; write(p); return; }
+    if (instant || reduced() || document.body.classList.contains('lite') || !nav.isConnected) { cancelAnimationFrame(raf); raf = 0; cur = p; vel = 0; write(p); return; }
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
   };
   let shown = 0, settle = 0, firstSync = true;

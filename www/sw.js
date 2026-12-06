@@ -1,4 +1,4 @@
-const CACHE = "noor-adhkar-cache-v4126";
+const CACHE = "noor-adhkar-cache-v4127";
 const CACHE_PREFIX = "noor-adhkar-cache-";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./theme.css", "./features.css", "./features-v404.css", "./quran-reader.css", "./quran-extras.js", "./quran-studio.js", "./responsive.css", "./glass.css",

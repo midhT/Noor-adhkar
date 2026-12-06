@@ -398,3 +398,16 @@ body.nav-away .qr-player{bottom:calc(14px + env(safe-area-inset-bottom))!importa
 body.nav-away .app-shell{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 body:not(.nav-away) .bottom-nav{transition-property:transform,opacity,visibility}
 @media(prefers-reduced-motion:reduce){body.nav-away .bottom-nav,body.nav-away .nav-dock{transition:none!important}}
+
+/* ===== Smooth mode (weak phones): no backdrop blur at all ===================================================================
+   Backdrop blur re-renders everything behind a surface on every frame, which is what stutters on budget GPUs. Smooth mode keeps the
+   glass shapes, rims and tints but makes the tint nearly opaque instead of blurring the page behind it. */
+body.lite.glass{--tint-a:.93}
+body.lite.glass.light{--tint-a:.94}
+body.lite *,body.lite *::before,body.lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+body.lite .topbar,body.lite .bottom-nav,body.lite .nav-lens{will-change:auto}
+/* The tab name grows by animating max-width and margin, which re-lays-out the bar on every frame: instant in Smooth mode. */
+body.lite.navpill .bottom-nav .nav-item,
+body.lite.navpill .bottom-nav .nav-item small,
+body.lite.navpill .bottom-nav .nav-item .ni,
+body.lite .nav-lens,body.lite .nav-lens .lens-copy,body.lite .nav-dock{transition:none}

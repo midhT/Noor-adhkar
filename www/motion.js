@@ -9,8 +9,11 @@
   const weak = () => {
     const n = navigator, c = n.connection || {};
     /* Only genuinely low-end devices drop to Smooth mode: most mid-range phones report 4-8 cores and should keep transitions. */
+    if (stored()) return true;   // this phone already janked in a past session (see the frame watcher below)
     return (n.hardwareConcurrency && n.hardwareConcurrency <= 2) || (n.deviceMemory && n.deviceMemory <= 2) || c.saveData === true;
   };
+  const AUTO_KEY = 'naseemAutoLiteV1';
+  const stored = () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (_) { return false; } };
   let mode = read();
   function applyMode() {
     const lite = mode === 'smooth' || (mode === 'auto' && weak());
@@ -25,6 +28,31 @@
     applyMode();
   });
   applyMode();
+
+  /* Auto mode learns from the phone itself: core count and RAM say little about how a budget phone actually runs the UI, so the
+     frames of the first few tab switches are timed. If too many are slow, Smooth mode switches on and is remembered
+     (Settings › Appearance › Full animations turns it off again). Nothing is measured once Smooth is on, or in Full / Smooth modes. */
+  (() => {
+    if (mode !== 'auto' || body.classList.contains('lite')) return;
+    const t0 = performance.now(); let windows = 0, slow = 0, total = 0, busy = false;
+    const sample = () => {
+      busy = true; let last = performance.now(); const end = last + 750;
+      const f = now => {
+        const d = now - last; last = now;
+        if (!doc.hidden && d < 600) { total++; if (d > 45) slow++; }
+        if (now < end) return requestAnimationFrame(f);
+        busy = false; windows++;
+        if (windows >= 3 && (slow >= 5 || slow / Math.max(1, total) > 0.14)) {
+          try { localStorage.setItem(AUTO_KEY, '1'); } catch (_) {}
+          applyMode();
+        }
+        if (windows >= 4 || body.classList.contains('lite')) doc.removeEventListener('noor:screen', onSwitch);
+      };
+      requestAnimationFrame(f);
+    };
+    const onSwitch = () => { if (!busy && performance.now() - t0 > 2500 && !doc.hidden) sample(); };
+    doc.addEventListener('noor:screen', onSwitch);
+  })();
 
   /* Pause decorative infinite animations while the app is in the background. */
   doc.addEventListener('visibilitychange', () => body.classList.toggle('bg-paused', doc.hidden));
@@ -132,16 +160,18 @@
       const b = bar.getBoundingClientRect(), r = it.getBoundingClientRect(), edge = edgeW();
       return { x: r.left - b.left - edge, w: r.width };
     };
+    const hidden = () => body.classList.contains('navpill');   // Liquid Glass hides this pill (glass.css), so measuring it only forces layout
     const step = () => {
-      raf = 0; const t = target(); if (!t || !t.w) return;
+      raf = 0; if (hidden()) return; const t = target(); if (!t || !t.w) return;
       if (!ready || body.classList.contains('lite')) { x = t.x; w = t.w; ready = true; } else { x += (t.x - x) * 0.24; w += (t.w - w) * 0.24; }
       pill.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)'; pill.style.width = w.toFixed(2) + 'px';
       if (!pill.classList.contains('on')) pill.classList.add('on');
       if (Math.abs(t.x - x) > 0.4 || Math.abs(t.w - w) > 0.4 || performance.now() < until) raf = requestAnimationFrame(step);
     };
-    const kick = () => { until = performance.now() + 380; if (!raf) raf = requestAnimationFrame(step); };
+    const kick = () => { if (hidden()) return; until = performance.now() + 380; if (!raf) raf = requestAnimationFrame(step); };
     new MutationObserver(muts => { if (muts.some(m => m.target !== pill)) kick(); }).observe(bar, { subtree: true, attributes: true, attributeFilter: ['class'] });
     addEventListener('resize', kick); doc.addEventListener('noor:screen', kick); kick(); setTimeout(kick, 700);
+    new MutationObserver(() => { if (!hidden()) kick(); }).observe(body, { attributes: true, attributeFilter: ['class'] });
   })();
   window.NoorSwipe = { go };
 })();
