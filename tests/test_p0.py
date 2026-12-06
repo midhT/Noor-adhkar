@@ -46,7 +46,9 @@ with sync_playwright() as p:
         ev("(a,abs)=>{const e=new Event('deviceorientationabsolute');e.alpha=a;e.absolute=abs;window.dispatchEvent(e)}" if False else f"(()=>{{const e=new Event('deviceorientationabsolute');e.alpha={alpha};e.absolute={'true' if absolute else 'false'};window.dispatchEvent(e)}})()")
         pg.wait_for_timeout(150)
     rot = lambda: ev("(()=>{const m=getComputedStyle(document.getElementById('homeQiblaArrow')).transform;if(m==='none')return null;const v=m.match(/matrix\\(([^)]+)\\)/)[1].split(',').map(Number);let a=Math.atan2(v[1],v[0])*180/Math.PI;return (a+360)%360})()")
-    fire(0)   # phone facing north: arrow should sit at the bearing
+    # The heading is low-pass filtered (35 % of each small step per event), so a first reading only snaps when no earlier
+    # reading is within 45 degrees. Repeating the same reading lets it settle whatever arrived before (a stray sensor event on CI).
+    for _ in range(8): fire(0)   # phone facing north: arrow should sit at the bearing
     ok('sensor auto-started: Home label leaves "compass off" without pressing Enable', 'compass off' not in pg.inner_text('#homeQiblaMiniDirection'), pg.inner_text('#homeQiblaMiniDirection'))
     ok('Home arrow at the bearing when phone faces north', abs(((rot() - bearing + 180) % 360) - 180) < 2, f'{rot()} vs {bearing}')
     fire(360 - 90)  # phone now facing east (heading 90): arrow = bearing - 90
