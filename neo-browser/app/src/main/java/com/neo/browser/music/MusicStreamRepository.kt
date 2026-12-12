@@ -3,7 +3,7 @@ package com.neo.browser.music
 import com.neo.browser.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -36,7 +36,7 @@ class MusicStreamRepository {
         withContext(Dispatchers.IO) {
             val clean = query.trim()
             if (clean.length < 2) return@withContext emptyList()
-            val url = HttpUrl.parse("https://api.audius.co/v1/tracks/search")!!
+            val url = "https://api.audius.co/v1/tracks/search".toHttpUrl()
                 .newBuilder().addQueryParameter("query", clean)
                 .addQueryParameter("limit", "30")
                 .addQueryParameter("sort_method", "relevant")
@@ -46,7 +46,7 @@ class MusicStreamRepository {
 
     suspend fun getTrending(source: MusicSource): List<MusicTrack> =
         withContext(Dispatchers.IO) {
-            val url = HttpUrl.parse("https://api.audius.co/v1/tracks/trending")!!
+            val url = "https://api.audius.co/v1/tracks/trending".toHttpUrl()
                 .newBuilder().addQueryParameter("limit", "30")
                 .addQueryParameter("time", "week")
                 .build().toString()
