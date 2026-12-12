@@ -1,0 +1,70 @@
+name: Build Neo Browser APK (Isolated)
+
+on:
+  push:
+    paths:
+      - 'neo-browser/**'
+      - '.github/workflows/build-neo-browser-apk.yml'
+  pull_request:
+    paths:
+      - 'neo-browser/**'
+      - '.github/workflows/build-neo-browser-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-neo-browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: neo-browser
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+          cache-dependency-path: 'neo-browser/**/*.gradle*'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create isolated Gradle wrapper
+        run: |
+          if [ ! -f ./gradlew ]; then
+            wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip
+            unzip -q gradle-8.7-bin.zip
+            ./gradle-8.7/bin/gradle wrapper --gradle-version 8.7
+            rm -rf gradle-8.7 gradle-8.7-bin.zip
+          fi
+          chmod +x ./gradlew
+
+      - name: Verify isolated project configuration
+        run: ./gradlew --no-daemon projects
+
+      - name: Build Neo Browser Debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Build Neo Browser Release APK
+        run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Upload Neo Browser Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Neo-Browser-Debug-APK
+          path: neo-browser/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Neo Browser Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Neo-Browser-Release-APK
+          path: neo-browser/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
