@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @SuppressLint("SetJavaScriptEnabled")
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NeoBrowser(onChooseFile: (android.webkit.ValueCallback<Array<Uri>>) -> Unit) {
     val context = LocalContext.current
