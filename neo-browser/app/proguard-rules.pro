@@ -1,0 +1,3 @@
+-keep class com.neo.browser.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
